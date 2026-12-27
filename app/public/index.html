@@ -188,8 +188,12 @@
       </div>
       <p id="criar-status" class="criar-status" aria-live="polite"></p>
     </form>
-    <h2 class="galeria-titulo">Suas imagens</h2>
-    <div id="galeria" class="galeria"></div>
+    <div class="galeria-barra">
+      <button type="button" id="btn-galeria" class="btn-discreto" aria-expanded="false" aria-controls="galeria-caixa">Suas imagens</button>
+    </div>
+    <div id="galeria-caixa" hidden>
+      <div id="galeria" class="galeria"></div>
+    </div>
   </section>
 
   <!-- Programação -->

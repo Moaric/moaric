@@ -974,3 +974,9 @@ html[data-tema-resolvido="light"][data-paleta="grafite-areia"]{--fundo:#f9fafb;-
 .cfg-ota{margin-top:14px}
 .cfg-ota-notas{margin:8px 0;padding-left:20px;color:var(--muted);line-height:1.55}
 .cfg-ota-auto{display:flex;gap:8px;align-items:flex-start;margin-top:12px;line-height:1.45}
+
+/* Galeria recolhida (v0.4.10) */
+.galeria-barra { margin: 18px 2px 4px; }
+#galeria-caixa { margin-top: 10px; }
+#galeria-caixa[hidden] { display: none !important; }
+.cartao-imagem.nova { outline: 2px solid var(--areia); outline-offset: 2px; }

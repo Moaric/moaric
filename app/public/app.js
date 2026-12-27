@@ -267,6 +267,11 @@ $("#btn-encerrar-criacao")?.addEventListener("click", () => acaoCriacao("/api/co
 
 function desenharGaleria() {
   const galeria = $("#galeria");
+  const btnGaleria = $("#btn-galeria");
+  if (btnGaleria) {
+    const total = estado.imagens.length;
+    btnGaleria.textContent = total ? `Suas imagens (${total})` : "Suas imagens";
+  }
   if (!estado.imagens.length) {
     galeria.innerHTML = '<p class="sem-itens">Nenhuma imagem ainda. Descreva a primeira acima.</p>';
     return;
@@ -427,8 +432,9 @@ $("#form-criar").addEventListener("submit", async (e) => {
     });
     estado.imagens.unshift(img);
     desenharGaleria();
+    abrirGaleria(true);
   desenharProgramacao();
-    status.textContent = "Pronta! Ela está na galeria abaixo e salva na pasta de imagens do Moaric.";
+    status.textContent = "Pronta! Ela está destacada abaixo e salva na pasta de imagens do Moaric.";
   } catch (err) {
     status.className = "criar-status erro";
     status.textContent = err.message;
@@ -1713,6 +1719,28 @@ for (const [ctx, btn] of [["chat","#btn-anexar-chat"],["prog","#btn-anexar-prog"
   $(btn)?.addEventListener("click", () => input?.click());
   input?.addEventListener("change", () => { lerAnexo(ctx, input.files[0]); input.value = ""; });
 }
+// Galeria recolhida por padrão (v0.4.10): abre no botãozinho; imagem nova
+// abre a seção e destaca a recém-criada, sem poluir a tela de Criar.
+function abrirGaleria(destacarNova) {
+  const caixa = $("#galeria-caixa"); const btn = $("#btn-galeria");
+  if (!caixa || !btn) return;
+  caixa.hidden = false; btn.setAttribute("aria-expanded", "true");
+  if (destacarNova) {
+    const primeira = caixa.querySelector(".cartao-imagem");
+    if (primeira) {
+      primeira.classList.add("nova");
+      primeira.scrollIntoView({ block: "nearest" });
+      setTimeout(() => primeira.classList.remove("nova"), 4000);
+    }
+  }
+}
+$("#btn-galeria")?.addEventListener("click", () => {
+  const caixa = $("#galeria-caixa"); const btn = $("#btn-galeria");
+  const abrir = caixa.hidden;
+  caixa.hidden = !abrir; btn.setAttribute("aria-expanded", String(abrir));
+  if (abrir) caixa.scrollIntoView({ block: "nearest" });
+});
+
 // Histórico oculto por padrão: só abre no botãozinho discreto.
 for (const [btn, caixa] of [["#btn-prog-historico","#prog-historico-caixa"],["#btn-pesquisa-historico","#pesquisa-historico-caixa"]]) {
   $(btn)?.addEventListener("click", () => {
