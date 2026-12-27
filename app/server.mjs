@@ -1,4 +1,4 @@
-// Moaric — agente de IA pessoal do Marcio, app v0.4.10 (publicação automática pelo GitHub)
+// Moaric — agente de IA pessoal do Marcio, app v0.4.11 (publicação automática pelo GitHub)
 // Servidor local em Node puro, sem dependencias. Escuta somente em 127.0.0.1.
 // Rede: Ollama/ComfyUI locais; internet só na aba Pesquisar, quando ele pede.
 
@@ -12,7 +12,7 @@ import { spawn, execFile } from "node:child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORTA = Number(process.env.AGENTE_PORTA || 3210);
-const VERSAO = "0.4.10";
+const VERSAO = "0.4.11";
 const OLLAMA_URL = (process.env.AGENTE_OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
 const MODELO = process.env.AGENTE_MODELO || "qwen3:14b";
 const DADOS_PATH = process.env.AGENTE_DADOS || path.join(__dirname, "dados.json");

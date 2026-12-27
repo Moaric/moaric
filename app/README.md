@@ -1,4 +1,4 @@
-# Moaric — app v0.4.10 (publicação automática pelo GitHub)
+# Moaric — app v0.4.11 (publicação automática pelo GitHub)
 
 **Ele ajuda. Você aprova.**
 
