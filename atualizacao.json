@@ -1,11 +1,11 @@
 {
-  "versao": "0.4.9",
+  "versao": "0.4.10",
   "notas": [
-    "Configurações sempre por último no menu, abaixo de Aprovações.",
-    "Ícone novo do Moaric em todos os lugares, sem a setinha antiga.",
-    "Botões de Atualizações sempre respondem, mesmo com o canal desligado."
+    "Galeria de imagens recolhida na aba Criar: abre no botão Suas imagens, sem poluir a tela.",
+    "Imagem nova aparece destacada na hora.",
+    "Publicada pela automação: sem baixar ZIP, só clicar em Atualizar no Moaric."
   ],
-  "pacoteUrl": "https://github.com/Moaric/moaric/releases/download/v0.4.9/AgenteMarcio-atualizacao-v0.4.9.zip",
-  "sha256": "28f0e1139f47ce3c4f556d325c33f5787ff4ac3d3114faeac5cb16e391d204ac",
-  "tamanho": 249152
+  "pacoteUrl": "https://github.com/Moaric/moaric/releases/download/v/AgenteMarcio-atualizacao-v.zip",
+  "sha256": "c3463a417e1740e8baee47712b4ae5c7424e0780da13e206fd7770877b132d50",
+  "tamanho": 470544
 }
