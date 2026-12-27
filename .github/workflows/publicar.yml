@@ -1,0 +1,114 @@
+name: Publicar atualização do Moaric
+
+# Dinâmica combinada com o Marcio (igual ao Bola no Chão):
+# ele reporta, a Luna sobe o código em app/ com a versão nova e as notas,
+# e este workflow gera o ZIP, cria a Release e atualiza o manifesto sozinho.
+# O Marcio só clica em "Atualizar" dentro do Moaric.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "notas.json"
+      - ".github/workflows/publicar.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-moaric
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ler versão e notas
+        id: versao
+        run: |
+          VERSAO=$(grep -oP 'const VERSAO = "\K[0-9]+\.[0-9]+\.[0-9]+' app/server.mjs | head -1)
+          test -n "$VERSAO"
+          echo "versao=$VERSAO" >> "$GITHUB_OUTPUT"
+          echo "Versão no código: $VERSAO"
+
+      - name: Conferir se a Release já existe
+        id: existe
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.versao.outputs.versao }}" >/dev/null 2>&1; then
+            echo "existe=sim" >> "$GITHUB_OUTPUT"
+            echo "Release v${{ steps.versao.outputs.versao }} já existe; nada a publicar."
+          else
+            echo "existe=nao" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Gerar ZIP de atualização determinístico
+        if: steps.existe.outputs.existe == 'nao'
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          python3 - <<'PY'
+          import base64, hashlib, json, os, pathlib, zipfile
+
+          versao = os.environ["VERSAO"]
+          app = pathlib.Path("app")
+          proibidos = {"dados.json", "config.json"}
+          arquivos = []
+          for p in sorted(app.rglob("*")):
+              if not p.is_file():
+                  continue
+              rel = p.relative_to(app).as_posix()
+              if rel in proibidos or rel.endswith((".log", ".tmp")):
+                  raise SystemExit(f"Arquivo proibido no pacote: {rel}")
+              if rel == "icones/moaric.ico.b64":
+                  continue
+              arquivos.append((rel, p.read_bytes()))
+          icone = base64.b64decode((app / "icones/moaric.ico.b64").read_bytes())
+          for destino in ("agente.ico", "moaric.ico", "public/agente.ico", "public/moaric.ico"):
+              arquivos.append((destino, icone))
+          arquivos.sort(key=lambda item: item[0])
+
+          nome = f"AgenteMarcio-atualizacao-v{versao}.zip"
+          with zipfile.ZipFile(nome, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+              for rel, dados in arquivos:
+                  info = zipfile.ZipInfo(rel, date_time=(2026, 1, 1, 0, 0, 0))
+                  info.compress_type=zipfile.ZIP_DEFLATED
+                  info.external_attr=0o644 << 16
+                  z.writestr(info, dados)
+          pacote = pathlib.Path(nome).read_bytes()
+          manifesto = {
+              "versao": versao,
+              "notas": json.loads(pathlib.Path("notas.json").read_text(encoding="utf-8")),
+              "pacoteUrl": f"https://github.com/Moaric/moaric/releases/download/v{versao}/{nome}",
+              "sha256": hashlib.sha256(pacote).hexdigest(),
+              "tamanho": len(pacote),
+          }
+          pathlib.Path("atualizacao.json").write_text(
+              json.dumps(manifesto, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          pathlib.Path("notas-release.txt").write_text(
+              "\n".join(f"- {n}" for n in manifesto["notas"]) + "\n", encoding="utf-8")
+          print(nome, manifesto["tamanho"], manifesto["sha256"])
+          for rel, _ in arquivos:
+              print(" ", rel)
+          PY
+
+      - name: Criar Release com o ZIP
+        if: steps.existe.outputs.existe == 'nao'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSAO" "AgenteMarcio-atualizacao-v$VERSAO.zip" \
+            --title "Moaric v$VERSAO" \
+            --notes-file notas-release.txt
+
+      - name: Atualizar manifesto no repositório
+        if: steps.existe.outputs.existe == 'nao'
+        env:
+          VERSAO: ${{ steps.versao.outputs.versao }}
+        run: |
+          
