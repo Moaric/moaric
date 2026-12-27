@@ -1,0 +1,19 @@
+{
+  "_comentario": "Opcional. Só crie um config.json se precisar mudar algo. Sem ele: ComfyUI em http://127.0.0.1:8188, motor invisível subindo da instalação em ..\\comfyui (casa do agente) ou dos lugares padrão do Comfy Desktop; comfyPasta só se a instalação estiver noutro lugar, comfyExe só para a rota reserva da janela escondida. NUNCA coloque chave de API aqui: chave só por variável de ambiente. Pesquisa: searxngUrl é opcional e local (busca própria sem chave); sem ele, a aba Pesquisar usa busca pública sem chave. Atualizacao pelo app (v0.4.8): atualizacaoUrl vazio = canal desligado. Quando o Marcio aprovar o repositorio GitHub proprio do Moaric (separado do Bola no Chao), aqui entra o endereco do manifesto (ex.: https://raw.githubusercontent.com/USUARIO/moaric/main/atualizacao.json ou o asset da Release). Repositorio publico dispensa token; privado exige token SO por variavel de ambiente MOARIC_GITHUB_TOKEN no PC, nunca aqui.",
+  "comfyUrl": "http://127.0.0.1:8188",
+  "comfyExe": "",
+  "pastaImagens": "D:\\AgenteMarcio\\imagens",
+  "pastaProjetos": "D:\\AgenteMarcio\\projetos",
+  "pastaBackups": "D:\\AgenteMarcio\\backups",
+  "programasLiberados": {
+    "bloco de notas": "notepad.exe",
+    "calculadora": "calc.exe"
+  },
+  "provedor": "ollama",
+  "limiteSemanalPedidosExternos": 500,
+  "comfyPasta": "",
+  "pastaReferencias": "D:\\AgenteMarcio\\referencias",
+  "searxngUrl": "http://127.0.0.1:8888",
+  "atualizacaoUrl": "",
+  "atualizacaoAutomatica": false
+}

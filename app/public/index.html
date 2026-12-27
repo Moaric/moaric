@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moaric — Ele ajuda. Você aprova.</title>
+<meta name="theme-color" content="#050d1f">
+<script>
+/* Aparencia salva neste aparelho, aplicada antes da pintura. Padrao: sistema + Moaric Azul (MGM). */
+(function(){try{
+  var paletas=["moaric-azul","rota-aprovada","carmim-profundo","coral-areia","dourada","violeta-areia","verde-areia","azul-areia","grafite-areia"];
+  var modos=["sistema","claro","escuro"];
+  var salvo=JSON.parse(localStorage.getItem("agente-aparencia-v1")||"{}");
+  var paleta=paletas.indexOf(salvo.paleta)>=0?salvo.paleta:"moaric-azul";
+  if(!salvo.moaric){paleta="moaric-azul";try{localStorage.setItem("agente-aparencia-v1",JSON.stringify({modo:modo,paleta:paleta,moaric:1}));}catch(e){}}
+  var modo=modos.indexOf(salvo.modo)>=0?salvo.modo:"sistema";
+  var escuro=modo==="escuro"||(modo==="sistema"&&window.matchMedia("(prefers-color-scheme: dark)").matches);
+  var raiz=document.documentElement;
+  raiz.dataset.paleta=paleta; raiz.dataset.modo=modo;
+  raiz.dataset.temaResolvido=escuro?"dark":"light";
+}catch(e){document.documentElement.dataset.paleta="moaric-azul";document.documentElement.dataset.temaResolvido="dark";}})();
+</script>
+<link rel="stylesheet" href="style.css?v=0.4.10">
+<link rel="icon" href="moaric.ico?v=0.4.10">
+</head>
+<body>
+<header class="topo">
+  <div class="marca">
+    <svg class="logo" viewBox="0 0 100 100" role="img" aria-label="Símbolo do Moaric: M com nós e núcleo"><path class="logo-m" d="M18 80 V24 L50 56 L82 24 V80" fill="none" stroke="#2563EB" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><circle class="logo-no" cx="18" cy="24" r="8" fill="#22D3EE"/><circle class="logo-no" cx="82" cy="24" r="8" fill="#22D3EE"/><circle class="logo-no" cx="18" cy="80" r="7" fill="#22D3EE"/><circle class="logo-no" cx="82" cy="80" r="7" fill="#22D3EE"/><circle class="logo-nucleo" cx="50" cy="78" r="11" fill="#F97316"/></svg>
+    <div>
+      <strong>Moaric</strong>
+      <small>Ele ajuda. Você aprova.</small>
+    </div>
+  </div>
+  <div class="topo-acoes">
+    <span id="status-cerebro" class="status" title="Estado do cérebro local">Cérebro: verificando…</span>
+    <button id="btn-live" class="btn-live" aria-pressed="false">Modo live/jogo: desligado</button>
+    <button id="btn-encerrar" class="btn-encerrar" title="Encerra o Moaric com segurança">Encerrar</button>
+  </div>
+</header>
+
+<div id="aviso-atualizacao" class="aviso-atualizacao" hidden role="status">
+  <span id="aviso-atualizacao-texto">Atualização pronta — reinicie o Moaric para aplicar.</span>
+  <button type="button" id="btn-reiniciar-agora" class="btn-reiniciar">Reiniciar agora</button>
+</div>
+
+<div id="aviso-ota" class="aviso-atualizacao" hidden role="status">
+  <span id="aviso-ota-texto">Atualização disponível.</span>
+  <button type="button" id="btn-ota-atualizar" class="btn-reiniciar">Atualizar agora</button>
+  <button type="button" id="btn-ota-depois" class="btn-discreto">Depois</button>
+</div>
+
+<div id="aviso-live" class="aviso-live" hidden>
+  Modo live/jogo ligado: o cérebro está pausado e a placa de vídeo está livre para a sua live ou jogo.
+  Desligue o modo no botão acima para voltar a conversar.
+</div>
+
+<nav class="abas" role="tablist">
+  <button class="aba ativa" data-aba="conversa" role="tab">Conversa</button>
+  <button class="aba" data-aba="criar" role="tab">Criar</button>
+  <button class="aba" data-aba="programacao" role="tab">Programação</button>
+  <button class="aba" data-aba="pesquisar" role="tab">Pesquisar</button>
+  <button class="aba" data-aba="tarefas" role="tab">Tarefas</button>
+  <button class="aba" data-aba="aprovacoes" role="tab">Aprovações <span id="badge-aprovacoes" class="badge" hidden></span></button>
+  <button class="aba" data-aba="configuracoes" role="tab"><svg class="aba-icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Configurações</button>
+</nav>
+
+<main>
+  <!-- Conversa -->
+  <section id="painel-conversa" class="painel ativa">
+    <div id="mensagens" class="mensagens" aria-live="polite"></div>
+    <div class="conversa-secundarias">
+      <label class="voz-check"><input type="checkbox" id="voz-chat"> Ler respostas</label>
+      <button id="btn-limpar" class="btn-discreto" title="Apaga o histórico desta conversa">Limpar conversa</button>
+    </div>
+    <form id="form-chat" class="form-chat chat-composer composer-padrao"><div class="anexo-chip" id="anexo-chip-chat" hidden></div><input type="file" id="anexo-arquivo-chat" accept="image/png,image/jpeg,image/webp,.txt,.md,.csv,.json,.js,.mjs,.ts,.html,.css,.py,.ps1,.log,.xml,.yml,.yaml" hidden>
+      <textarea id="entrada" rows="2" placeholder="Escreva para o Moaric…" aria-label="Mensagem para o Moaric"></textarea>
+      <div class="chat-composer-barra">
+        <button type="button" id="btn-anexar-chat" class="chat-icone" aria-label="Anexar arquivo" title="Anexar imagem ou arquivo de texto">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button type="button" id="btn-falar-chat" class="chat-icone" aria-label="Falar por voz" title="Falar por voz">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <span class="chat-dica">Enter envia · Shift+Enter quebra a linha</span>
+        <button type="button" id="btn-ligar" class="btn-ligar" aria-haspopup="dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/></svg>
+          Ligar</button>
+        <button type="submit" id="btn-enviar" class="btn-enviar-chat" aria-label="Enviar mensagem" title="Enviar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+        <button type="button" id="btn-parar" class="btn-parar" hidden>Parar</button>
+      </div>
+    </form>
+    <details class="voz-detalhe"><summary>Sobre a voz</summary>
+      <p>Voz é opcional e desligada por padrão. Atenção: o reconhecimento de voz do navegador pode enviar o áudio a um serviço externo (Microsoft/Google).</p>
+    </details>
+  </section>
+
+  <!-- Criar imagem -->
+  <section id="painel-criar" class="painel">
+    <div class="criar-cabecalho">
+      <div>
+        <h2 class="criar-titulo">Criar imagem</h2>
+        <p class="criar-subtitulo">Descreva a imagem e o Moaric cria no seu PC, sem custo por uso.</p>
+      </div>
+      <div class="criar-estado" aria-live="polite">
+        <span id="status-criar" class="status-criar"><span class="ponto" aria-hidden="true"></span><span id="status-criar-texto">Preparando…</span></span>
+        <span class="criar-acoes-discretas">
+          <button type="button" id="btn-preparar-criar" class="btn-discreto" hidden>Preparar agora</button>
+          <button type="button" id="btn-ocultar-janela" class="btn-discreto" hidden>Ocultar janela</button>
+          <button type="button" id="btn-encerrar-criacao" class="btn-discreto" hidden>Encerrar criação</button>
+        </span>
+      </div>
+    </div>
+    <form id="form-criar" class="form-criar">
+      <div id="composer" class="composer">
+        <input type="file" id="referencia-arquivo" accept="image/png,image/jpeg,image/webp" hidden>
+        <div id="referencia-chip" class="referencia-chip" hidden>
+          <img id="referencia-previa" alt="Prévia da sua foto de referência">
+          <span class="referencia-chip-texto"><strong>Sua foto de referência</strong>
+          <small id="referencia-detalhe">O Moaric cria a partir dela.</small></span>
+          <button type="button" id="btn-referencia-remover" class="composer-remover"
+            aria-label="Remover foto de referência" title="Remover foto de referência">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <label class="sr-only" id="criar-descricao-rotulo" for="criar-descricao">O que você quer ver?</label>
+        <textarea id="criar-descricao" rows="3" maxlength="1000"
+          aria-describedby="composer-dica criar-ajuda"
+          placeholder="Descreva a imagem que você quer ver…"></textarea>
+        <div class="composer-barra">
+          <button type="button" id="btn-anexar-criar" class="composer-btn"
+            aria-label="Anexar foto de referência" title="Anexar foto de referência">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+            <span class="composer-btn-rotulo">Foto</span>
+          </button>
+          <button type="button" id="btn-falar-criar" class="composer-btn" aria-pressed="false"
+            aria-label="Ditar a descrição por voz" title="Ditar a descrição por voz (opcional)">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <span class="composer-btn-rotulo" id="btn-falar-criar-rotulo">Voz</span>
+          </button>
+          <span id="composer-dica" class="composer-dica">Anexe uma foto para criar a partir dela</span>
+          <button type="submit" id="btn-criar" class="btn-criar-composer"
+            aria-label="Criar imagem" title="Criar imagem">
+            <span id="btn-criar-texto">Criar</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+        </div>
+      </div>
+      <p id="criar-ajuda" class="criar-ajuda">Nome de personagem pode não ser reconhecido sozinho:
+      anexe uma foto de referência ou descreva a aparência dele. A foto fica só no seu PC e o
+      resultado pode mudar traços e detalhes — confira antes de usar ou publicar.</p>
+      <p id="referencia-status" class="criar-status" aria-live="polite"></p>
+      <div class="formatos" id="seletor-formato">
+        <span class="formatos-rotulo" id="formatos-rotulo">Formato</span>
+        <button type="button" class="formato-botao" id="formato-botao" aria-haspopup="listbox" aria-expanded="false" aria-controls="formato-lista" aria-labelledby="formatos-rotulo formato-escolhido-nome formato-escolhido-proporcao">
+          <span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" id="formato-escolhido-retangulo" style="width:22px;height:22px"></span></span>
+          <span class="formato-escolhido"><span id="formato-escolhido-nome">Quadrado</span><span class="formato-proporcao" id="formato-escolhido-proporcao">1:1</span></span>
+          <svg class="formato-seta" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="formato-lista" id="formato-lista" role="listbox" aria-labelledby="formatos-rotulo" hidden>
+            <label class="formato-item" role="option" aria-selected="true" data-formato-item="quadrado" tabindex="-1"><input type="radio" name="criar-formato" value="quadrado" checked><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:34px;height:34px"></span></span><span class="formato-item-texto"><span class="formato-nome">Quadrado</span><span class="formato-uso">Feed e perfil</span></span><span class="formato-proporcao">1:1</span><span class="formato-check" aria-hidden="true">✓</span></label>
+            <label class="formato-item" role="option" aria-selected="false" data-formato-item="feed" tabindex="-1"><input type="radio" name="criar-formato" value="feed"><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:30px;height:38px"></span></span><span class="formato-item-texto"><span class="formato-nome">Feed</span><span class="formato-uso">Post alto</span></span><span class="formato-proporcao">4:5</span><span class="formato-check" aria-hidden="true">✓</span></label>
+            <label class="formato-item" role="option" aria-selected="false" data-formato-item="retrato34" tabindex="-1"><input type="radio" name="criar-formato" value="retrato34"><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:29px;height:38px"></span></span><span class="formato-item-texto"><span class="formato-nome">Retrato</span><span class="formato-uso">Foto em pé</span></span><span class="formato-proporcao">3:4</span><span class="formato-check" aria-hidden="true">✓</span></label>
+            <label class="formato-item" role="option" aria-selected="false" data-formato-item="stories" tabindex="-1"><input type="radio" name="criar-formato" value="stories"><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:22px;height:38px"></span></span><span class="formato-item-texto"><span class="formato-nome">Stories/Reels</span><span class="formato-uso">Tela cheia</span></span><span class="formato-proporcao">9:16</span><span class="formato-check" aria-hidden="true">✓</span></label>
+            <label class="formato-item" role="option" aria-selected="false" data-formato-item="foto" tabindex="-1"><input type="radio" name="criar-formato" value="foto"><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:38px;height:25px"></span></span><span class="formato-item-texto"><span class="formato-nome">Foto</span><span class="formato-uso">Fotografia</span></span><span class="formato-proporcao">3:2</span><span class="formato-check" aria-hidden="true">✓</span></label>
+            <label class="formato-item" role="option" aria-selected="false" data-formato-item="tela" tabindex="-1"><input type="radio" name="criar-formato" value="tela"><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:38px;height:29px"></span></span><span class="formato-item-texto"><span class="formato-nome">Tela</span><span class="formato-uso">Apresentação</span></span><span class="formato-proporcao">4:3</span><span class="formato-check" aria-hidden="true">✓</span></label>
+            <label class="formato-item" role="option" aria-selected="false" data-formato-item="video" tabindex="-1"><input type="radio" name="criar-formato" value="video"><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:38px;height:22px"></span></span><span class="formato-item-texto"><span class="formato-nome">Vídeo</span><span class="formato-uso">YouTube e TV</span></span><span class="formato-proporcao">16:9</span><span class="formato-check" aria-hidden="true">✓</span></label>
+            <label class="formato-item" role="option" aria-selected="false" data-formato-item="original" tabindex="-1" hidden><input type="radio" name="criar-formato" value="original" id="formato-original" disabled><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:26px;height:20px"></span></span><span class="formato-item-texto"><span class="formato-nome">Sua foto</span><span class="formato-uso">Mantém o enquadramento</span></span><span class="formato-proporcao">mesma proporção</span><span class="formato-check" aria-hidden="true">✓</span></label>
+            <label class="formato-item" role="option" aria-selected="false" data-formato-item="cinema" tabindex="-1"><input type="radio" name="criar-formato" value="cinema"><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:38px;height:17px"></span></span><span class="formato-item-texto"><span class="formato-nome">Cinema</span><span class="formato-uso">Banner largo</span></span><span class="formato-proporcao">21:9</span><span class="formato-check" aria-hidden="true">✓</span></label>
+        </div>
+      </div>
+      <p class="criar-dica formatos-dica">Proporções padrão, geradas no seu PC.</p>
+      <div id="criando" class="criando" hidden role="status" aria-live="polite">
+        <svg class="criando-simbolo" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+          <path class="simbolo-guia" d="M18 80 V24 L50 56 L82 24 V80"/>
+          <path class="simbolo-traco" d="M18 80 V24 L50 56 L82 24 V80"/>
+          <circle class="simbolo-no" cx="18" cy="24" r="7"/>
+          <circle class="simbolo-no" cx="82" cy="24" r="7"/>
+          <circle class="simbolo-nucleo" cx="50" cy="78" r="10"/>
+        </svg>
+        <div>
+          <strong>Criando sua imagem…</strong>
+          <span id="criando-tempo">0s</span>
+          <small>A primeira do dia pode demorar um pouco mais.</small>
+        </div>
+      </div>
+      <p id="criar-status" class="criar-status" aria-live="polite"></p>
+    </form>
+    <h2 class="galeria-titulo">Suas imagens</h2>
+    <div id="galeria" class="galeria"></div>
+  </section>
+
+  <!-- Programação -->
+  <section id="painel-programacao" class="painel">
+    <p class="explica">Peça em português e o Moaric trabalha só na pasta de projetos autorizada:
+    <strong id="prog-pasta">…</strong>. Ler e listar é direto; <strong>escrever arquivo, commit, push,
+    abrir programa e backup sempre pedem a sua aprovação</strong>, mostrando o que vai acontecer.
+    Arquivos sensíveis (senha, chave, token) são bloqueados. <span id="prog-uso"></span></p>
+    <div id="prog-log" class="mensagens" aria-live="polite"></div>
+    <form id="form-prog" class="form-chat chat-composer composer-padrao"><div class="anexo-chip" id="anexo-chip-prog" hidden></div><input type="file" id="anexo-arquivo-prog" accept="image/png,image/jpeg,image/webp,.txt,.md,.csv,.json,.js,.mjs,.ts,.html,.css,.py,.ps1,.log,.xml,.yml,.yaml" hidden>
+      <textarea id="prog-entrada" rows="2" maxlength="4000" placeholder="Ex.: liste os arquivos do projeto e me diga o que cada um faz"></textarea>
+      <div class="chat-composer-barra">
+        <button type="button" id="btn-anexar-prog" class="chat-icone" aria-label="Anexar arquivo de referência" title="Anexar arquivo de referência (somente leitura)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="btn-falar-prog" class="chat-icone" aria-label="Falar por voz" title="Falar por voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <span class="chat-dica">Anexo é referência somente leitura</span>
+        <label class="voz-check"><input type="checkbox" id="voz-prog"> Ler respostas</label>
+        <button type="button" id="btn-prog-historico" class="btn-discreto" aria-expanded="false" aria-controls="prog-historico-caixa">Histórico</button>
+        <button type="submit" id="btn-prog-enviar" class="btn-enviar-chat" aria-label="Enviar pedido" title="Enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        <button type="button" id="btn-prog-parar" class="btn-parar" hidden>Parar</button>
+      </div>
+    </form>
+    <div id="prog-historico-caixa" class="historico-caixa" hidden>
+      <div class="historico-cabecalho"><strong>Histórico de ações</strong><button id="btn-prog-limpar-historico" class="btn-fantasma">Apagar histórico</button></div>
+      <ul id="prog-historico" class="lista"></ul>
+    </div>
+  </section>
+
+  <!-- Pesquisar -->
+  <section id="painel-pesquisar" class="painel">
+    <div class="criar-cabecalho">
+      <div>
+        <h2 class="criar-titulo">Pesquisar com fontes</h2>
+        <p class="criar-subtitulo">Pergunte em português. O Moaric busca, lê as páginas, cruza as fontes e responde citando de onde tirou.</p>
+      </div>
+    </div>
+    <p class="explica pesquisa-privacidade">Só busca quando você pedir. Sai do PC apenas a pergunta
+    digitada — nunca sua memória, conversa ou dado pessoal. Sem fonte confirmada, ele diz que não confirmou.</p>
+    <form id="form-pesquisar" class="form-chat chat-composer composer-padrao"><div class="anexo-chip" id="anexo-chip-pesquisa" hidden></div><input type="file" id="anexo-arquivo-pesquisa" accept="image/png,image/jpeg,image/webp,.txt,.md,.csv,.json,.js,.mjs,.ts,.html,.css,.py,.ps1,.log,.xml,.yml,.yaml" hidden>
+      <label class="sr-only" for="pesquisa-pergunta">O que você quer pesquisar?</label>
+      <textarea id="pesquisa-pergunta" rows="2" maxlength="500" placeholder="Ex.: qual é a previsão do tempo para Parelheiros neste fim de semana?"></textarea>
+      <div class="chat-composer-barra">
+        <button type="button" id="btn-anexar-pesquisa" class="chat-icone" aria-label="Anexar arquivo como contexto" title="Anexar arquivo como contexto (não vai para a busca)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <span class="chat-dica">Anexo fica no PC, não vai para a busca</span>
+        <button type="button" id="btn-pesquisa-historico" class="btn-discreto" aria-expanded="false" aria-controls="pesquisa-historico-caixa">Histórico</button>
+        <button type="submit" id="btn-pesquisar" class="btn-criar-composer">Pesquisar</button>
+      </div>
+    </form>
+    <p id="pesquisa-status" class="criar-status" aria-live="polite"></p>
+    <div id="pesquisa-resultado" class="pesquisa-resultado" hidden></div>
+    <div id="pesquisa-historico-caixa" class="historico-caixa" hidden>
+      <div class="historico-cabecalho"><strong>Pesquisas anteriores</strong><button id="btn-pesquisa-limpar" class="btn-fantasma">Apagar histórico</button></div>
+      <ul id="lista-pesquisas" class="lista"></ul>
+    </div>
+  </section>
+
+  <!-- Tarefas -->
+  <section id="painel-tarefas" class="painel">
+    <form id="form-tarefa" class="form-linha">
+      <input id="tarefa-titulo" type="text" placeholder="Nova tarefa…" maxlength="200">
+      <select id="tarefa-responsavel">
+        <option value="Agente">Moaric</option>
+        <option>Luna</option>
+        <option>Aguardando Marcio</option>
+      </select>
+      <button type="submit" class="btn-primario">Adicionar</button>
+    </form>
+    <div class="colunas">
+      <div class="coluna"><h2>Luna</h2><ul id="col-Luna" class="lista"></ul></div>
+      <div class="coluna"><h2>Moaric</h2><ul id="col-Agente" class="lista"></ul></div>
+      <div class="coluna"><h2>Aguardando Marcio</h2><ul id="col-Aguardando" class="lista"></ul></div>
+    </div>
+  </section>
+
+  <!-- Configurações (v0.4.8): aparência, voz, privacidade/memória,
+       permissões, armazenamento, atualizações e sobre. Sem conta, sem nuvem. -->
+  <section id="painel-configuracoes" class="painel">
+    <div class="cfg-cabecalho">
+      <h2 class="criar-titulo">Configurações</h2>
+      <p class="criar-subtitulo">Do seu jeito, salvo neste aparelho. Nada aqui cria conta, nuvem ou assinatura.</p>
+    </div>
+    <div class="cfg-layout">
+      <nav class="cfg-nav" aria-label="Seções de configurações">
+        <button type="button" class="cfg-nav-item ativa" data-cfg-secao="aparencia" aria-pressed="true">Aparência</button>
+        <button type="button" class="cfg-nav-item" data-cfg-secao="voz" aria-pressed="false">Voz</button>
+        <button type="button" class="cfg-nav-item" data-cfg-secao="privacidade" aria-pressed="false">Privacidade e memória</button>
+        <button type="button" class="cfg-nav-item" data-cfg-secao="permissoes" aria-pressed="false">Permissões e aprovações</button>
+        <button type="button" class="cfg-nav-item" data-cfg-secao="armazenamento" aria-pressed="false">Armazenamento e backup</button>
+        <button type="button" class="cfg-nav-item" data-cfg-secao="atualizacoes" aria-pressed="false">Atualizações</button>
+        <button type="button" class="cfg-nav-item" data-cfg-secao="sobre" aria-pressed="false">Sobre</button>
+      </nav>
+      <div class="cfg-conteudo">
+        <section class="cfg-secao ativa" id="cfg-aparencia" aria-labelledby="cfg-aparencia-titulo">
+          <h3 id="cfg-aparencia-titulo">Aparência</h3>
+          <p class="cfg-texto">Escolha o modo e a paleta. A prévia é ao vivo: passar o mouse ou focar já mostra como fica; clicar salva neste aparelho.</p>
+          <div class="cfg-rotulo" id="cfg-modo-rotulo">Modo</div>
+          <div class="cfg-segmentado" role="radiogroup" aria-labelledby="cfg-modo-rotulo">
+            <label class="cfg-segmento"><input type="radio" name="cfg-modo" value="sistema" checked><span>Seguir sistema</span></label>
+            <label class="cfg-segmento"><input type="radio" name="cfg-modo" value="claro"><span>Claro</span></label>
+            <label class="cfg-segmento"><input type="radio" name="cfg-modo" value="escuro"><span>Escuro</span></label>
+          </div>
+          <div class="cfg-rotulo" id="cfg-paletas-rotulo">Paleta de cores</div>
+          <div class="cfg-paletas" id="cfg-paletas" role="radiogroup" aria-labelledby="cfg-paletas-rotulo"></div>
+          <div class="cfg-previa" aria-hidden="true">
+            <div class="cfg-previa-msg agente">Olá, Marcio. Assim fica a conversa.</div>
+            <div class="cfg-previa-msg voce">Gostei dessa cor.</div>
+            <div class="cfg-previa-acoes"><span class="cfg-previa-btn primario">Botão principal</span><span class="cfg-previa-btn ligar">Ligar</span></div>
+          </div>
+          <div class="cfg-linha-acoes">
+            <button type="button" id="btn-cfg-padrao" class="btn-fantasma">Voltar ao padrão (Moaric Azul)</button>
+            <span id="cfg-aparencia-status" class="cfg-status" aria-live="polite"></span>
+          </div>
+        </section>
+
+        <section class="cfg-secao" id="cfg-voz" aria-labelledby="cfg-voz-titulo" hidden>
+          <h3 id="cfg-voz-titulo">Voz</h3>
+          <p class="cfg-texto">A voz que lê as respostas e fala na ligação. São as vozes em português do seu navegador; a escolha fica salva neste aparelho e vale também no botão <strong>Voz</strong> da ligação.</p>
+          <label class="cfg-campo" for="cfg-voz-select">Voz do Moaric</label>
+          <select id="cfg-voz-select" class="cfg-select"></select>
+          <label class="cfg-campo" for="cfg-velocidade">Velocidade</label>
+          <select id="cfg-velocidade" class="cfg-select">
+            <option value="0.85">Mais devagar</option>
+            <option value="1.02">Normal</option>
+            <option value="1.18">Mais rápido</option>
+          </select>
+          <div class="cfg-linha-acoes">
+            <button type="button" id="btn-cfg-voz-testar" class="btn-primario">Ouvir um teste</button>
+          </div>
+          <p class="cfg-nota">Para ele ler as respostas sozinho, marque <strong>Ler respostas</strong> na aba Conversa ou Programação. Atenção: o reconhecimento de voz do navegador pode enviar o áudio a um serviço externo do próprio navegador; o microfone só liga quando você pede.</p>
+        </section>
+
+        <section class="cfg-secao" id="cfg-privacidade" aria-labelledby="cfg-privacidade-titulo" hidden>
+          <h3 id="cfg-privacidade-titulo">Privacidade e memória</h3>
+          <p class="cfg-texto">Tudo que o Moaric lembra fica aqui, discreto, só para você ver, corrigir e apagar quando quiser.
+          <strong>Nunca guarde senha, token ou chave aqui.</strong></p>
+          <form id="form-memoria" class="form-linha">
+            <input id="memoria-texto" type="text" placeholder="Ex.: Minha live é de GTA V, Minecraft e Roblox" maxlength="500">
+            <button type="submit" class="btn-primario">Lembrar disso</button>
+          </form>
+          <ul id="lista-memoria" class="lista"></ul>
+          <p class="cfg-nota">Na aba Pesquisar sai do PC só a pergunta digitada — nunca memória, conversa ou anexo. Anexo fica no PC. Dado de criança nunca vai para serviço externo.</p>
+        </section>
+
+        <section class="cfg-secao" id="cfg-permissoes" aria-labelledby="cfg-permissoes-titulo" hidden>
+          <h3 id="cfg-permissoes-titulo">Permissões e aprovações</h3>
+          <p class="cfg-texto">O Moaric trabalha sozinho no que é leitura e rascunho. Isto aqui <strong>sempre pede o seu OK antes</strong>:</p>
+          <ul class="cfg-lista">
+            <li>Escrever ou alterar arquivo (mostrando o antes e o depois)</li>
+            <li>Salvar no git (commit) e, separado, enviar para a internet (push)</li>
+            <li>Abrir programa, fazer backup e guardar resumo na memória</li>
+            <li>Enviar mensagem, publicar, apagar ou gastar qualquer coisa</li>
+          </ul>
+          <p class="cfg-nota">Arquivo sensível (senha, chave, token, credencial) é bloqueado: nunca lido, anexado, commitado ou incluído em backup.</p>
+          <div class="cfg-linha-acoes">
+            <button type="button" id="btn-cfg-ver-aprovacoes" class="btn-fantasma">Ver pedidos de aprovação</button>
+          </div>
+        </section>
+
+        <section class="cfg-secao" id="cfg-armazenamento" aria-labelledby="cfg-armazenamento-titulo" hidden>
+          <h3 id="cfg-armazenamento-titulo">Armazenamento e backup</h3>
+          <p class="cfg-texto">A casa do Moaric mora no seu PC. É daqui que ele lê e guarda tudo:</p>
+          <dl class="cfg-dados">
+            <div><dt>App e dados</dt><dd id="cfg-pasta-app">…</dd></div>
+            <div><dt>Projetos</dt><dd id="cfg-pasta-projetos">…</dd></div>
+            <div><dt>Imagens criadas</dt><dd id="cfg-pasta-imagens">…</dd></div>
+            <div><dt>Backups</dt><dd id="cfg-pasta-backups">…</dd></div>
+          </dl>
+          <div class="cfg-linha-acoes">
+            <button type="button" id="btn-cfg-backup" class="btn-primario">Fazer backup agora</button>
+            <span id="cfg-backup-status" class="cfg-status" aria-live="polite"></span>
+          </div>
+          <p class="cfg-nota">O backup é um ZIP na pasta de backups com os dados do Moaric (conversa, memória, tarefas e aprovações) e a pasta de projetos. Arquivo sensível fica fora. As imagens continuam na pasta de imagens, sem duplicar.</p>
+        </section>
+
+        <section class="cfg-secao" id="cfg-atualizacoes" aria-labelledby="cfg-atualizacoes-titulo" hidden>
+          <h3 id="cfg-atualizacoes-titulo">Atualizações</h3>
+          <dl class="cfg-dados">
+            <div><dt>Versão da tela</dt><dd id="cfg-versao-tela">…</dd></div>
+            <div><dt>Versão rodando</dt><dd id="cfg-versao-servidor">…</dd></div>
+            <div><dt>Versão em disco</dt><dd id="cfg-versao-disco">…</dd></div>
+            <div><dt>Estado</dt><dd id="cfg-atualizacao-estado">…</dd></div>
+          </dl>
+          <div id="cfg-ota" class="cfg-ota">
+            <p class="cfg-texto" id="cfg-ota-texto">Conferindo o canal de atualização…</p>
+            <ul class="cfg-ota-notas" id="cfg-ota-notas" hidden></ul>
+            <div class="cfg-linha-acoes">
+              <button type="button" id="btn-cfg-conferir" class="btn-fantasma">Conferir agora</button>
+              <button type="button" id="btn-cfg-ota-atualizar" class="btn-primario" hidden>Atualizar agora</button>
+              <button type="button" id="btn-cfg-ota-voltar" class="btn-fantasma" hidden>Voltar para a versão anterior</button>
+            </div>
+            <label class="voz-check cfg-ota-auto"><input type="checkbox" id="cfg-ota-automatica"> Atualizar automaticamente quando houver versão nova (pode marcar já; passa a valer com o canal ligado, com backup e volta se falhar)</label>
+            <p class="cfg-status" id="cfg-ota-status" aria-live="polite"></p>
+          </div>
+          <p class="cfg-nota">Atualização pelo app só acontece com o seu clique, salvo se você ligar o automático acima. Antes de aplicar, o Moaric confere o pacote, guarda uma cópia da versão atual e preserva seus dados e suas configurações. Se algo falhar, ele volta para a versão anterior e avisa. Seus dados nunca entram no pacote de atualização.</p>
+        </section>
+
+        <section class="cfg-secao" id="cfg-sobre" aria-labelledby="cfg-sobre-titulo" hidden>
+          <h3 id="cfg-sobre-titulo">Sobre</h3>
+          <p class="cfg-texto"><strong>Moaric</strong> — seu agente de IA pessoal rodando no seu PC, sem custo por uso, sem conta e sem assinatura. Ele ajuda. Você aprova.</p>
+          <dl class="cfg-dados">
+            <div><dt>Versão</dt><dd id="cfg-sobre-versao">…</dd></div>
+            <div><dt>Identidade</dt><dd>Moaric · azul MGM, núcleo laranja</dd></div>
+            <div><dt>Onde roda</dt><dd>Só neste PC (endereço local)</dd></div>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- Aprovações -->
+  <section id="painel-aprovacoes" class="painel">
+    <p class="explica">Nada sensível acontece sem o seu OK. Nesta versão, confirmar só registra a sua decisão — nenhuma ação externa é executada.</p>
+    <form id="form-aprovacao" class="form-aprovacao">
+      <input id="aprovacao-titulo" type="text" placeholder="Título do pedido…" maxlength="200">
+      <textarea id="aprovacao-descricao" rows="2" placeholder="Descrição (opcional)…" maxlength="1000"></textarea>
+      <button type="submit" class="btn-primario">Criar pedido de aprovação</button>
+    </form>
+    <ul id="lista-aprovacoes" class="lista"></ul>
+  </section>
+</main>
+
+<div id="visor" class="visor" hidden>
+  <div class="visor-caixa">
+    <img id="visor-img" alt="Imagem gerada">
+    <p id="visor-descricao" class="visor-descricao"></p>
+    <div class="visor-acoes">
+      <a id="visor-baixar" class="btn-mini" href="#" download>Baixar arquivo</a>
+      <button id="visor-fechar" class="btn-mini">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modo ligação por voz -->
+<div id="ligacao" class="ligacao" hidden role="dialog" aria-modal="true" aria-labelledby="ligacao-nome" data-estado="aviso">
+  <div class="ligacao-brilho" aria-hidden="true"></div>
+  <div class="ligacao-conteudo">
+    <svg class="ligacao-simbolo" viewBox="0 0 100 100" role="img" aria-label="Símbolo do Moaric">
+      <path class="lig-m" d="M18 80 V24 L50 56 L82 24 V80"/>
+      <circle class="lig-no" cx="18" cy="24" r="8"/><circle class="lig-no" cx="82" cy="24" r="8"/>
+      <circle class="lig-no" cx="18" cy="80" r="7"/><circle class="lig-no" cx="82" cy="80" r="7"/>
+      <circle class="lig-nucleo" cx="50" cy="78" r="11"/>
+    </svg>
+    <h2 id="ligacao-nome" class="ligacao-nome">Moaric</h2>
+    <p id="ligacao-estado" class="ligacao-estado" aria-live="polite">Ligação por voz</p>
+    <p id="ligacao-tempo" class="ligacao-tempo" hidden>00:00</p>
+
+    <div id="ligacao-aviso" class="ligacao-aviso">
+      <p>Você fala, o Moaric ouve e responde falando. O microfone só liga durante a ligação,
+      com a sua permissão, e desliga na hora ao encerrar.</p>
+      <p class="ligacao-aviso-menor">Atenção: o reconhecimento e a voz do navegador podem usar
+      um serviço externo do próprio navegador. A conversa continua salva aqui, como no texto.</p>
+      <div class="ligacao-aviso-acoes">
+        <button type="button" id="btn-ligacao-comecar" class="btn-primario">Entendi, ligar</button>
+        <button type="button" id="btn-ligacao-agora-nao" class="btn-fantasma">Agora não</button>
+      </div>
+    </div>
+
+    <div id="ligacao-legendas" class="ligacao-legendas" aria-live="polite">
+      <p class="legenda legenda-voce" id="legenda-voce" hidden><span>Você</span><span id="legenda-voce-texto"></span></p>
+      <p class="legenda legenda-agente" id="legenda-agente" hidden><span>Moaric</span><span id="legenda-agente-texto"></span></p>
+    </div>
+    <p id="ligacao-erro" class="ligacao-erro" role="alert" hidden></p>
+    <p id="ligacao-microfone" class="ligacao-microfone" aria-live="polite" hidden></p>
+    <div id="ligacao-ajuda" class="ligacao-ajuda" hidden>
+      <p>Não consegui ouvir algumas vezes seguidas, então pausei a escuta para não ficar tentando sem parar.</p>
+      <p>Confira se o microfone está permitido para esta página e se ele é o microfone certo do PC.
+      Você pode tentar de novo, testar o ditado pelo botão Falar na conversa, ou encerrar e digitar.</p>
+      <button type="button" id="btn-ligacao-tentar" class="btn-primario">Tentar ouvir de novo</button>
+    </div>
+    <div id="ligacao-voz-opcoes" class="ligacao-voz-opcoes" hidden>
+      <label for="ligacao-voz">Voz do Moaric</label>
+      <select id="ligacao-voz"></select>
+      <label for="ligacao-velocidade">Velocidade</label>
+      <select id="ligacao-velocidade">
+        <option value="0.85">Mais devagar</option>
+        <option value="1.02">Normal</option>
+        <option value="1.18">Mais rápido</option>
+      </select>
+      <button type="button" id="btn-ligacao-voz-testar" class="btn-fantasma">Ouvir um teste</button>
+      <p class="ligacao-voz-nota">A escolha fica salva neste aparelho. As vozes disponíveis são as do seu navegador.</p>
+    </div>
+
+    <div id="ligacao-controles" class="ligacao-controles" hidden>
+      <button type="button" id="btn-ligacao-mudo" class="lig-btn" aria-pressed="false"
+        aria-label="Silenciar microfone" title="Silenciar microfone">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <span id="btn-ligacao-mudo-rotulo">Mudo</span>
+      </button>
+      <button type="button" id="btn-ligacao-interromper" class="lig-btn" hidden
+        aria-label="Interromper a fala do Moaric" title="Interromper a fala do Moaric">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 7h10v10H7z"/></svg>
+        <span>Interromper</span>
+      </button>
+      <button type="button" id="btn-ligacao-legendas" class="lig-btn" aria-pressed="true"
+        aria-label="Mostrar ou ocultar legendas" title="Mostrar ou ocultar legendas">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h4M13 12h4M7 16h7"/></svg>
+        <span>Legendas</span>
+      </button>
+      <button type="button" id="btn-ligacao-voz" class="lig-btn" aria-pressed="false"
+        aria-label="Escolher a voz e a velocidade do Moaric" title="Escolher a voz e a velocidade do Moaric">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 10v4h4l5 5V5l-5 5H4Z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+        <span>Voz</span>
+      </button>
+      <button type="button" id="btn-ligacao-encerrar" class="lig-btn lig-btn-encerrar"
+        aria-label="Encerrar ligação" title="Encerrar ligação">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z"/></svg>
+        <span>Encerrar</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js?v=0.4.10"></script>
+</body>
+</html>
