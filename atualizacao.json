@@ -1,0 +1,11 @@
+{
+  "versao": "0.4.8",
+  "notas": [
+    "Identidade Moaric: nome, frase Ele ajuda. Você aprova., azul MGM e ícone novo.",
+    "Atualização pelo próprio app, com backup e volta para a versão anterior se falhar.",
+    "Pesquisa com fontes, configurações com paletas e anexo padronizado."
+  ],
+  "pacoteUrl": "https://github.com/Moaric/moaric/releases/download/v0.4.8/AgenteMarcio-atualizacao-v0.4.8.zip",
+  "sha256": "581313ad35dcf443d5141cf83d4ee73259650869f616980f1b91bdb950510465",
+  "tamanho": 176879
+}
