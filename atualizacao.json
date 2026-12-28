@@ -1,9 +1,10 @@
 {
-  "versao": "0.4.11",
+  "versao": "0.4.12",
   "notas": [
-    "Marca de quem desenvolveu no Sobre: Desenvolvido por MGM Soluções Digitais, discreta, sem mudar a cara do Moaric."
+    "Criar: botão Melhorar descrição — o Moaric detalha e traduz sua descrição e mostra o prompt final para você aprovar ou editar antes de gerar.",
+    "Criar: Rascunho rápido, Qualidade (de sempre) e Máxima qualidade — muda a resolução de verdade, com tempo estimado na tela. Sem baixar modelo novo."
   ],
-  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.11.zip",
-  "sha256": "57d433d438ccb13dd41d322026f3731c715f01044bfbf6767864d750f8b61290",
-  "tamanho": 470544
+  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.12.zip",
+  "sha256": "47003da5fdef6f47554fd0212f393b05e9659fa71d9b737d2d3fdce3bb636000",
+  "tamanho": 480955
 }

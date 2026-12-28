@@ -20,8 +20,8 @@
   raiz.dataset.temaResolvido=escuro?"dark":"light";
 }catch(e){document.documentElement.dataset.paleta="moaric-azul";document.documentElement.dataset.temaResolvido="dark";}})();
 </script>
-<link rel="stylesheet" href="style.css?v=0.4.11">
-<link rel="icon" href="moaric.ico?v=0.4.11">
+<link rel="stylesheet" href="style.css?v=0.4.12">
+<link rel="icon" href="moaric.ico?v=0.4.12">
 </head>
 <body>
 <header class="topo">
@@ -140,6 +140,11 @@
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
             <span class="composer-btn-rotulo" id="btn-falar-criar-rotulo">Voz</span>
           </button>
+          <button type="button" id="btn-melhorar-descricao" class="composer-btn"
+            aria-label="Melhorar descrição com o cérebro local" title="O Moaric detalha e traduz a descrição; você confere antes de criar">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></svg>
+            <span class="composer-btn-rotulo" id="btn-melhorar-rotulo">Melhorar descrição</span>
+          </button>
           <span id="composer-dica" class="composer-dica">Anexe uma foto para criar a partir dela</span>
           <button type="submit" id="btn-criar" class="btn-criar-composer"
             aria-label="Criar imagem" title="Criar imagem">
@@ -152,6 +157,13 @@
       anexe uma foto de referência ou descreva a aparência dele. A foto fica só no seu PC e o
       resultado pode mudar traços e detalhes — confira antes de usar ou publicar.</p>
       <p id="referencia-status" class="criar-status" aria-live="polite"></p>
+      <div id="prompt-final-caixa" class="prompt-final" hidden>
+        <label for="criar-prompt-final"><strong>Descrição melhorada</strong> — confira e edite se quiser. Ao clicar em Criar, é esta que vale.</label>
+        <textarea id="criar-prompt-final" rows="4" maxlength="1000"></textarea>
+        <div class="prompt-final-acoes">
+          <button type="button" id="btn-descartar-prompt" class="btn-discreto">Descartar e usar a minha descrição</button>
+        </div>
+      </div>
       <div class="formatos" id="seletor-formato">
         <span class="formatos-rotulo" id="formatos-rotulo">Formato</span>
         <button type="button" class="formato-botao" id="formato-botao" aria-haspopup="listbox" aria-expanded="false" aria-controls="formato-lista" aria-labelledby="formatos-rotulo formato-escolhido-nome formato-escolhido-proporcao">
@@ -171,7 +183,13 @@
             <label class="formato-item" role="option" aria-selected="false" data-formato-item="cinema" tabindex="-1"><input type="radio" name="criar-formato" value="cinema"><span class="formato-mini" aria-hidden="true"><span class="formato-retangulo" style="width:38px;height:17px"></span></span><span class="formato-item-texto"><span class="formato-nome">Cinema</span><span class="formato-uso">Banner largo</span></span><span class="formato-proporcao">21:9</span><span class="formato-check" aria-hidden="true">✓</span></label>
         </div>
       </div>
-      <p class="criar-dica formatos-dica">Proporções padrão, geradas no seu PC.</p>
+      <div class="formatos qualidade-linha" role="radiogroup" aria-labelledby="qualidade-rotulo">
+        <span class="formatos-rotulo" id="qualidade-rotulo">Qualidade</span>
+        <label class="qualidade-opcao"><input type="radio" name="criar-qualidade" value="rascunho"><span>Rascunho rápido</span></label>
+        <label class="qualidade-opcao"><input type="radio" name="criar-qualidade" value="qualidade" checked><span>Qualidade</span></label>
+        <label class="qualidade-opcao"><input type="radio" name="criar-qualidade" value="maxima"><span>Máxima qualidade</span></label>
+      </div>
+      <p class="criar-dica formatos-dica">Proporções padrão, geradas no seu PC. O modelo atual é destilado e usa sempre 4 passos; a qualidade muda a resolução de verdade: Rascunho é menor e leva cerca de metade do tempo, Qualidade é o tamanho de sempre e Máxima é 1,5× maior e demora cerca de 2 a 3 vezes mais.</p>
       <div id="criando" class="criando" hidden role="status" aria-live="polite">
         <svg class="criando-simbolo" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
           <path class="simbolo-guia" d="M18 80 V24 L50 56 L82 24 V80"/>
@@ -506,6 +524,6 @@
   </div>
 </div>
 
-<script src="app.js?v=0.4.11"></script>
+<script src="app.js?v=0.4.12"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-// Moaric — agente de IA pessoal do Marcio, app v0.4.11 (publicação automática pelo GitHub)
+// Moaric — agente de IA pessoal do Marcio, app v0.4.12 (publicação automática pelo GitHub)
 // Servidor local em Node puro, sem dependencias. Escuta somente em 127.0.0.1.
 // Rede: Ollama/ComfyUI locais; internet só na aba Pesquisar, quando ele pede.
 
@@ -12,7 +12,7 @@ import { spawn, execFile } from "node:child_process";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORTA = Number(process.env.AGENTE_PORTA || 3210);
-const VERSAO = "0.4.11";
+const VERSAO = "0.4.12";
 const OLLAMA_URL = (process.env.AGENTE_OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
 const MODELO = process.env.AGENTE_MODELO || "qwen3:14b";
 const DADOS_PATH = process.env.AGENTE_DADOS || path.join(__dirname, "dados.json");
@@ -145,6 +145,7 @@ let conversaGerando = false;
 let criacaoEmAndamento = false;
 let programacaoGerando = false;
 let pesquisaGerando = false;
+let melhorandoDescricao = false;
 
 // ---------- atualização segura (v0.4.1) ----------
 // Problema real repetido: a atualização é extraída com o Agente rodando; a
@@ -1519,8 +1520,25 @@ const FORMATOS = {
   paisagem: { largura: 1152, altura: 896, rotulo: "Paisagem" },
 };
 
-function workflowKlein(descricao, formato) {
-  const { largura, altura } = FORMATOS[formato];
+// Presets de qualidade (v0.4.12): o Klein destilado trabalha sempre com
+// 4 passos/CFG 1 — mudar passos nao melhora, so sai do ponto treinado.
+// O que muda de verdade e a resolucao (mesma proporcao do formato):
+// rascunho 0,75x (mais rapido), qualidade 1x (comportamento de sempre,
+// padrao) e maxima 1,5x (mais detalhe, demora bem mais).
+const PRESETS_QUALIDADE = {
+  rascunho: { escala: 0.75, rotulo: "Rascunho rápido" },
+  qualidade: { escala: 1, rotulo: "Qualidade" },
+  maxima: { escala: 1.5, rotulo: "Máxima qualidade" },
+};
+function dimensoesPreset(base, qualidade) {
+  const escala = PRESETS_QUALIDADE[qualidade].escala;
+  if (escala === 1) return { largura: base.largura, altura: base.altura };
+  const lado = (v) => Math.min(2048, Math.max(512, Math.round((v * escala) / 16) * 16));
+  return { largura: lado(base.largura), altura: lado(base.altura) };
+}
+
+function workflowKlein(descricao, formato, dimensoes) {
+  const { largura, altura } = dimensoes || FORMATOS[formato];
   const seed = Math.floor(Math.random() * 2 ** 48);
   return {
     "1": { class_type: "UNETLoader", inputs: { unet_name: "flux-2-klein-4b-fp8.safetensors", weight_dtype: "default" } },
@@ -1547,7 +1565,7 @@ function workflowKlein(descricao, formato) {
 // condicionamento positivo e no negativo zerado; mesmo sampler do zero:
 // 4 passos, CFG 1, euler, Flux2Scheduler. Mesmos arquivos de modelo já
 // baixados — nenhum download novo.
-function workflowKleinEdicao(descricao, largura, altura, nomeFotoNoMotor) {
+function workflowKleinEdicao(descricao, largura, altura, nomeFotoNoMotor, megapixels = 1.0) {
   const seed = Math.floor(Math.random() * 2 ** 48);
   return {
     "1": { class_type: "UNETLoader", inputs: { unet_name: "flux-2-klein-4b-fp8.safetensors", weight_dtype: "default" } },
@@ -1557,7 +1575,7 @@ function workflowKleinEdicao(descricao, largura, altura, nomeFotoNoMotor) {
     "5": { class_type: "ConditioningZeroOut", inputs: { conditioning: ["4", 0] } },
     "14": { class_type: "LoadImage", inputs: { image: nomeFotoNoMotor } },
     "15": { class_type: "ImageScaleToTotalPixels", inputs: {
-      image: ["14", 0], upscale_method: "lanczos", megapixels: 1.0, resolution_steps: 1 } },
+      image: ["14", 0], upscale_method: "lanczos", megapixels, resolution_steps: 1 } },
     "16": { class_type: "VAEEncode", inputs: { pixels: ["15", 0], vae: ["3", 0] } },
     "17": { class_type: "ReferenceLatent", inputs: { conditioning: ["4", 0], latent: ["16", 0] } },
     "18": { class_type: "ReferenceLatent", inputs: { conditioning: ["5", 0], latent: ["16", 0] } },
@@ -2022,11 +2040,63 @@ function garantirComfyOnline() {
   return comfyAbrindo;
 }
 
+// Melhorador de descricao (v0.4.12): o cerebro local traduz e detalha a
+// descricao; o prompt final volta para a tela e so e usado se o Marcio
+// aprovar/editar. Nunca inventa identidade de personagem/pessoa: nome
+// citado fica como ele escreveu, sem tracos inventados.
+async function rotaMelhorarDescricao(req, res) {
+  if (!pedidoDaTela(req)) return json(res, 403, { erro: "Pedido recusado: nao veio da tela do Moaric." });
+  const corpo = await lerCorpo(req);
+  const descricao = String(corpo.descricao || "").trim();
+  if (!descricao) return json(res, 400, { erro: "Escreva uma descrição primeiro para eu melhorar." });
+  if (descricao.length > 1000) return json(res, 400, { erro: "Descrição longa demais (máximo 1000 letras)." });
+  if (dados.modoLive) {
+    return json(res, 423, { erro: "Modo live/jogo ligado: a placa está livre para a sua live ou jogo. Desligue o modo para melhorar a descrição." });
+  }
+  if (melhorandoDescricao || conversaGerando || criacaoEmAndamento || programacaoGerando || pesquisaGerando) {
+    return json(res, 409, { erro: "Estou ocupado com outra tarefa agora. Espere terminar e tente melhorar de novo." });
+  }
+  const comReferencia = !!corpo.usarReferencia;
+  const instrucao =
+    "Você melhora descrições para um gerador de imagem local. Reescreva a descrição abaixo como um prompt " +
+    "detalhado em inglês, com no máximo 110 palavras, cobrindo sujeito, ação/pose, cenário, luz, cores, " +
+    "enquadramento e estilo — só detalhando o que já foi pedido, sem mudar a cena. " +
+    "NUNCA invente identidade: se houver nome de personagem ou pessoa, mantenha o nome exatamente como escrito " +
+    "e não invente aparência, roupa ou traços que não foram descritos. Não invente texto, logo nem marca. " +
+    (comReferencia
+      ? "Há uma foto de referência: escreva como instrução de edição a partir da foto, preservando a identidade de quem está nela. "
+      : "") +
+    "Responda SOMENTE com o prompt final, sem explicação, sem aspas e sem título.\n\nDescrição: " + descricao;
+  melhorandoDescricao = true;
+  try {
+    const r = await fetch(`${OLLAMA_URL}/api/chat`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: MODELO, stream: false, think: false,
+        messages: [{ role: "user", content: instrucao }],
+        options: { temperature: 0.4, num_ctx: 4096 } }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!r.ok) throw new Error("cerebro " + r.status);
+    const j = await r.json();
+    let promptFinal = String(j.message?.content || "")
+      .replace(/<think>[\s\S]*?<\/think>/gi, "")
+      .replace(/^\s*(prompt( final)?|descrição melhorada)\s*:\s*/i, "")
+      .replace(/^["'“”]+|["'“”]+$/g, "")
+      .replace(/\s+/g, " ").trim().slice(0, 1000);
+    if (!promptFinal) throw new Error("sem resposta");
+    return json(res, 200, { ok: true, promptFinal });
+  } catch {
+    return json(res, 503, { erro: "Não consegui melhorar a descrição agora (o cérebro local não respondeu). Sua descrição original ficou como estava — pode criar com ela ou tentar de novo." });
+  } finally { melhorandoDescricao = false; }
+}
+
 async function rotaCriarImagem(req, res) {
   const corpo = await lerCorpo(req);
   const descricao = String(corpo.descricao || "").trim();
   const formato = String(corpo.formato || "quadrado");
   const usarReferencia = !!corpo.usarReferencia;
+  const qualidade = String(corpo.qualidade || "qualidade");
+  if (!PRESETS_QUALIDADE[qualidade]) return json(res, 400, { erro: "Qualidade inválida. Escolha Rascunho rápido, Qualidade ou Máxima qualidade." });
   if (!descricao) return json(res, 400, { erro: "Escreva uma descrição para a imagem." });
   if (descricao.length > 1000) return json(res, 400, { erro: "Descrição longa demais (máximo 1000 letras)." });
   if (formato !== "original" && !FORMATOS[formato]) return json(res, 400, { erro: "Formato inválido. Escolha um dos formatos da tela Criar." });
@@ -2037,9 +2107,11 @@ async function rotaCriarImagem(req, res) {
   if (formato === "original" && !referencia) {
     return json(res, 400, { erro: "O formato na proporção da foto precisa de uma foto de referência. Envie uma foto ou escolha outro formato." });
   }
-  const dimensoes = formato === "original"
-    ? dimensoesProporcaoFoto(referencia.largura, referencia.altura)
-    : FORMATOS[formato];
+  const dimensoes = dimensoesPreset(
+    formato === "original"
+      ? dimensoesProporcaoFoto(referencia.largura, referencia.altura)
+      : FORMATOS[formato],
+    qualidade);
   if (dados.modoLive) {
     return json(res, 423, {
       erro: "Modo live/jogo ligado: a placa está livre para a sua live ou jogo. Desligue o modo para criar imagem.",
@@ -2053,6 +2125,9 @@ async function rotaCriarImagem(req, res) {
   }
   if (programacaoGerando) {
     return json(res, 409, { erro: "Estou trabalhando num pedido de programação agora. Espere terminar para criar a imagem." });
+  }
+  if (melhorandoDescricao) {
+    return json(res, 409, { erro: "Estou melhorando a descrição agora. Espere terminar para criar a imagem." });
   }
 
   criacaoEmAndamento = true;
@@ -2084,13 +2159,14 @@ async function rotaCriarImagem(req, res) {
         const subidaJson = await subida.json().catch(() => ({}));
         if (!subida.ok || !subidaJson.name) throw new Error("upload " + subida.status);
         const nomeFinal = subidaJson.subfolder ? `${subidaJson.subfolder}/${subidaJson.name}` : subidaJson.name;
-        workflow = workflowKleinEdicao(descricao, dimensoes.largura, dimensoes.altura, nomeFinal);
+        workflow = workflowKleinEdicao(descricao, dimensoes.largura, dimensoes.altura, nomeFinal,
+          Math.round(PRESETS_QUALIDADE[qualidade].escala ** 2 * 100) / 100);
       } catch (e) {
         console.error("Nao consegui entregar a foto de referencia ao motor:", e.message);
         return json(res, 503, { erro: "Não consegui usar a sua foto agora. Confira se ela continua na tela e tente de novo." });
       }
     } else {
-      workflow = workflowKlein(descricao, formato);
+      workflow = workflowKlein(descricao, formato, dimensoes);
     }
 
     let envio;
@@ -2157,7 +2233,7 @@ async function rotaCriarImagem(req, res) {
     fs.writeFileSync(path.join(IMAGENS_DIR, arquivo), bytes);
 
     const meta = {
-      id, descricao, formato,
+      id, descricao, formato, qualidade,
       largura: dimensoes.largura, altura: dimensoes.altura,
       arquivo, em: agora(),
       // Só registra QUE usou referência — sem caminho, sem nome da foto.
@@ -2716,6 +2792,7 @@ async function rotasApi(req, res, url) {
   if (p === "/api/referencia" && metodo === "DELETE") return rotaRemoverReferencia(req, res);
   if (p === "/api/referencia/imagem" && metodo === "GET") return servirReferencia(req, res);
   if (p === "/api/imagens" && metodo === "GET") return json(res, 200, { imagens: dados.imagens });
+  if (p === "/api/imagens/melhorar-descricao" && metodo === "POST") return rotaMelhorarDescricao(req, res);
   if (p === "/api/imagens" && metodo === "POST") return rotaCriarImagem(req, res);
   if (p === "/api/chat" && metodo === "POST") return rotaChat(req, res);
   if (p === "/api/pesquisar" && metodo === "POST") return rotaPesquisar(req, res);

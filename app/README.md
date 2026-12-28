@@ -1,6 +1,14 @@
-# Moaric — app v0.4.11 (publicação automática pelo GitHub)
+# Moaric — app v0.4.12 (publicação automática pelo GitHub)
 
 **Ele ajuda. Você aprova.**
+
+Nesta versão, o Criar ganha **Melhorar descrição** (o cérebro local
+traduz e detalha; o prompt final aparece editável para aprovar antes
+de gerar, sem inventar identidade de personagem) e presets
+**Rascunho rápido / Qualidade / Máxima qualidade**. O FLUX.2 Klein
+destilado usa sempre 4 passos; os presets mudam a resolução de
+verdade (0,75× / 1× de sempre / 1,5×), com tempo estimado honesto
+na tela. Sem download de modelo novo; Modo live/jogo intacto.
 
 O Moaric é o agente de IA pessoal do Marcio, rodando 100% no PC dele,
 sem custo por uso. Moaric é o nick dele: as mesmas letras de MARCIO,

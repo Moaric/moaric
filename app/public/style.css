@@ -980,3 +980,13 @@ html[data-tema-resolvido="light"][data-paleta="grafite-areia"]{--fundo:#f9fafb;-
 #galeria-caixa { margin-top: 10px; }
 #galeria-caixa[hidden] { display: none !important; }
 .cartao-imagem.nova { outline: 2px solid var(--areia); outline-offset: 2px; }
+
+/* v0.4.12 — melhorar descricao + presets de qualidade no Criar */
+.prompt-final{display:flex;flex-direction:column;gap:8px;border:1px solid var(--borda);border-radius:16px;padding:12px 14px;background:var(--superficie)}
+.prompt-final[hidden]{display:none!important}
+.prompt-final label{font-size:.9rem;line-height:1.45}
+.prompt-final textarea{border-radius:12px;padding:10px 12px;line-height:1.5;resize:vertical}
+.prompt-final-acoes{display:flex;justify-content:flex-end}
+.qualidade-opcao{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--borda);border-radius:999px;padding:7px 13px;cursor:pointer;background:var(--superficie);font-size:.9rem}
+.qualidade-opcao:has(input:checked){border-color:var(--carmim);box-shadow:inset 0 0 0 1px var(--carmim);font-weight:750}
+.qualidade-opcao input{accent-color:var(--carmim);margin:0}

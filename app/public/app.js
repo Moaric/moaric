@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (s) => document.querySelector(s);
-const VERSAO_TELA = "0.4.11";
+const VERSAO_TELA = "0.4.12";
 
 // Erro nunca aparece cru: rota que o servidor antigo não conhece (tela nova,
 // motor antigo) vira orientação clara + aviso de atualização.
@@ -284,7 +284,7 @@ function desenharGaleria() {
     cartao.innerHTML = `
       <button class="abrir" title="Abrir grande"><img src="/imagens/${encodeURIComponent(img.arquivo)}" alt=""></button>
       <div class="legenda">${escapar(img.descricao)}
-        <span class="meta">${ROTULO_FORMATO[img.formato] || img.formato}${img.comReferencia ? " · a partir da sua foto" : ""} · ${quando}</span></div>`;
+        <span class="meta">${ROTULO_FORMATO[img.formato] || img.formato}${img.comReferencia ? " · a partir da sua foto" : ""}${img.qualidade && img.qualidade !== "qualidade" ? " · " + (img.qualidade === "maxima" ? "Máxima qualidade" : "Rascunho rápido") : ""} · ${quando}</span></div>`;
     cartao.querySelector(".abrir").addEventListener("click", () => {
       $("#visor-img").src = "/imagens/" + encodeURIComponent(img.arquivo);
       $("#visor-descricao").textContent = img.descricao;
@@ -393,10 +393,64 @@ $("#btn-referencia-remover")?.addEventListener("click", async () => {
   }
 });
 
+// Melhorador de descrição (v0.4.12): mostra o prompt final editável;
+// criar usa o aprovado. Sem melhorar (ou descartando), fluxo de sempre.
+let melhorandoDescricaoTela = false;
+function esconderPromptFinal() {
+  const caixa = $("#prompt-final-caixa"); if (caixa) caixa.hidden = true;
+  const campo = $("#criar-prompt-final"); if (campo) campo.value = "";
+}
+$("#btn-descartar-prompt")?.addEventListener("click", () => {
+  esconderPromptFinal();
+  const status = $("#criar-status");
+  if (status) { status.className = "criar-status"; status.textContent = "Pronto: ao criar, vale a sua descrição original."; }
+});
+$("#criar-descricao")?.addEventListener("input", () => {
+  // Mudou a descrição original: a melhorada antiga não vale mais.
+  if (!$("#prompt-final-caixa")?.hidden) esconderPromptFinal();
+});
+$("#btn-melhorar-descricao")?.addEventListener("click", async () => {
+  if (melhorandoDescricaoTela || criando) return;
+  const descricao = $("#criar-descricao").value.trim();
+  const status = $("#criar-status");
+  status.className = "criar-status";
+  if (!descricao) { status.textContent = "Escreva uma descrição primeiro para eu melhorar."; return; }
+  if (estado.modoLive) {
+    status.className = "criar-status erro";
+    status.textContent = "Modo live/jogo ligado: a placa está livre para a sua live ou jogo. Desligue o modo no topo para melhorar a descrição.";
+    return;
+  }
+  melhorandoDescricaoTela = true;
+  const btn = $("#btn-melhorar-descricao"); btn.disabled = true;
+  const rotulo = $("#btn-melhorar-rotulo"); if (rotulo) rotulo.textContent = "Melhorando…";
+  status.textContent = "Melhorando a descrição no seu PC… pode levar alguns segundos.";
+  try {
+    const j = await fetch("/api/imagens/melhorar-descricao", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-agente-local": "1" },
+      body: JSON.stringify({ descricao, usarReferencia: !!estado.referencia }),
+    }).then(async (r) => { const jj = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(erroAmigavel(r.status, jj)); return jj; });
+    $("#criar-prompt-final").value = j.promptFinal || "";
+    $("#prompt-final-caixa").hidden = false;
+    status.textContent = "Confira a descrição melhorada abaixo: edite se quiser e clique em Criar.";
+    $("#criar-prompt-final").focus();
+  } catch (err) {
+    status.className = "criar-status erro";
+    status.textContent = err.message;
+  } finally {
+    melhorandoDescricaoTela = false;
+    btn.disabled = false;
+    if (rotulo) rotulo.textContent = "Melhorar descrição";
+  }
+});
+
 $("#form-criar").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (criando) return;
-  const descricao = $("#criar-descricao").value.trim();
+  const promptAprovado = !$("#prompt-final-caixa")?.hidden
+    ? $("#criar-prompt-final").value.trim() : "";
+  const descricao = promptAprovado || $("#criar-descricao").value.trim();
   const status = $("#criar-status");
   status.className = "criar-status";
   if (!descricao) { status.textContent = "Escreva uma descrição primeiro."; return; }
@@ -427,6 +481,7 @@ $("#form-criar").addEventListener("submit", async (e) => {
       body: {
         descricao,
         formato: document.querySelector('input[name="criar-formato"]:checked')?.value || "quadrado",
+        qualidade: document.querySelector('input[name="criar-qualidade"]:checked')?.value || "qualidade",
         usarReferencia: !!estado.referencia,
       },
     });
@@ -434,6 +489,7 @@ $("#form-criar").addEventListener("submit", async (e) => {
     desenharGaleria();
     abrirGaleria(true);
   desenharProgramacao();
+    esconderPromptFinal();
     status.textContent = "Pronta! Ela está destacada abaixo e salva na pasta de imagens do Moaric.";
   } catch (err) {
     status.className = "criar-status erro";
