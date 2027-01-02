@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (s) => document.querySelector(s);
-const VERSAO_TELA = "0.4.12";
+const VERSAO_TELA = "0.4.13";
 
 // Erro nunca aparece cru: rota que o servidor antigo não conhece (tela nova,
 // motor antigo) vira orientação clara + aviso de atualização.
@@ -33,6 +33,30 @@ async function api(caminho, opcoes = {}) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(erroAmigavel(r.status, j));
   return j;
+}
+
+// ---------- rolagem (v0.4.13) ----------
+// Conversa sobe sozinha ao enviar/receber, rolando o contêiner (não a página).
+// Se ele rolou para cima para reler, não puxa de volta: mostra "voltar ao fim".
+function pertoDoFim(caixa) {
+  return caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 140;
+}
+function rolarAoFim(caixa, forcar = false) {
+  if (!caixa) return;
+  if (forcar || pertoDoFim(caixa)) {
+    requestAnimationFrame(() => { caixa.scrollTop = caixa.scrollHeight; });
+  }
+  atualizarBotaoFim(caixa);
+}
+function atualizarBotaoFim(caixa) {
+  const btn = caixa?.id === "mensagens" ? $("#btn-chat-fim")
+    : caixa?.id === "prog-log" ? $("#btn-prog-fim") : null;
+  if (btn) btn.hidden = pertoDoFim(caixa);
+}
+for (const [caixaSel, btnSel] of [["#mensagens", "#btn-chat-fim"], ["#prog-log", "#btn-prog-fim"]]) {
+  const caixa = $(caixaSel), btn = $(btnSel);
+  caixa?.addEventListener("scroll", () => atualizarBotaoFim(caixa), { passive: true });
+  btn?.addEventListener("click", () => rolarAoFim(caixa, true));
 }
 
 // ---------- abas ----------
@@ -94,7 +118,7 @@ function balao(papel, texto, classeExtra = "") {
   div.innerHTML = (quem ? `<span class="quem">${quem}</span>` : "") +
     `<span class="corpo">${escapar(texto)}</span>`;
   $("#mensagens").appendChild(div);
-  div.scrollIntoView({ block: "end" });
+  rolarAoFim($("#mensagens"), papel === "user");
   return div.querySelector(".corpo");
 }
 
@@ -162,7 +186,7 @@ $("#form-chat").addEventListener("submit", async (e) => {
         if (parte.tipo === "trecho") {
           resposta += parte.texto;
           corpo.textContent = resposta;
-          corpo.closest(".msg").scrollIntoView({ block: "end" });
+          rolarAoFim($("#mensagens"));
         } else if (parte.tipo === "erro") {
           corpo.closest(".msg").className = "msg erro";
           corpo.textContent = parte.mensagem;
@@ -809,7 +833,7 @@ function avisoVozUnico(container, texto) {
   div.className = "msg erro aviso-voz";
   div.innerHTML = `<span class="corpo">${escapar(texto)}</span>`;
   caixa.appendChild(div);
-  div.scrollIntoView({ block: "end" });
+  rolarAoFim(caixa, true);
 }
 
 function falarTexto(texto) {
@@ -841,23 +865,41 @@ async function ouvirPara(campo, aoErrar, aoMudarEstado) {
   }
   const rec = new R();
   rec.lang = "pt-BR";
-  rec.interimResults = false;
+  rec.interimResults = true; // fala vira texto na caixa enquanto ele fala
+  const base = campo.value ? campo.value.replace(/\s+$/, "") + " " : "";
   let terminou = false;
   const fechar = () => { if (!terminou) { terminou = true; ditando = false; aoMudarEstado?.(false); } };
   rec.onstart = () => aoMudarEstado?.(true);
   rec.onend = fechar;
   rec.onresult = (e) => {
-    const texto = e.results[0][0].transcript;
-    campo.value = campo.value ? campo.value + " " + texto : texto;
+    let final = "", parcial = "";
+    for (const r of e.results) {
+      if (r.isFinal) final += r[0].transcript; else parcial += r[0].transcript;
+    }
+    campo.value = base + (final || parcial);
     campo.focus();
   };
   rec.onerror = (e) => { fechar(); aoErrar(mensagemErroVoz(e.error)); };
   try { rec.start(); } catch { fechar(); aoErrar(mensagemErroVoz("aborted")); }
 }
-$("#btn-falar-chat").addEventListener("click", () =>
-  ouvirPara($("#entrada"), (m) => avisoVozUnico("#mensagens", m)));
-$("#btn-falar-prog").addEventListener("click", () =>
-  ouvirPara($("#prog-entrada"), (m) => avisoVozUnico("#prog-log", m)));
+function estadoBotaoMic(btn, ouvindo) {
+  btn.classList.toggle("ouvindo", ouvindo);
+  btn.setAttribute("aria-pressed", ouvindo ? "true" : "false");
+  btn.title = ouvindo ? "Ouvindo… fale agora" : "Falar por voz";
+}
+for (const [btnSel, campoSel, logSel] of [
+  ["#btn-falar-chat", "#entrada", "#mensagens"],
+  ["#btn-falar-prog", "#prog-entrada", "#prog-log"],
+]) {
+  $(btnSel)?.addEventListener("click", () => {
+    const btn = $(btnSel);
+    ouvirPara($(campoSel), (m) => avisoVozUnico(logSel, m), (ouvindo) => {
+      estadoBotaoMic(btn, ouvindo);
+      if (ouvindo) avisoVozUnico(logSel,
+        "Ouvindo… fale agora. O reconhecimento do navegador pode enviar o áudio a um serviço externo.");
+    });
+  });
+}
 $("#btn-falar-criar")?.addEventListener("click", () => {
   const btn = $("#btn-falar-criar");
   const rotulo = $("#btn-falar-criar-rotulo");
@@ -885,7 +927,7 @@ function progBalao(papel, texto) {
   div.innerHTML = (quem ? `<span class="quem">${quem}</span>` : "") +
     `<span class="corpo">${escapar(texto)}</span>`;
   $("#prog-log").appendChild(div);
-  div.scrollIntoView({ block: "end" });
+  rolarAoFim($("#prog-log"), papel === "user");
   return div;
 }
 
@@ -929,7 +971,7 @@ function mostrarAprovacaoProg(aprovacao) {
       <button class="btn-mini cancelar">Recusar</button>
     </div>`;
   $("#prog-log").appendChild(div);
-  div.scrollIntoView({ block: "end" });
+  rolarAoFim($("#prog-log"), true);
   const botoes = div.querySelectorAll("button");
   const responder = async (sim) => {
     botoes.forEach((b) => { b.disabled = true; });
@@ -941,6 +983,90 @@ function mostrarAprovacaoProg(aprovacao) {
   };
   div.querySelector(".confirmar").addEventListener("click", () => responder(true));
   div.querySelector(".cancelar").addEventListener("click", () => responder(false));
+}
+
+// Cartão de resultado + prévia em painel dividido (v0.4.13, ideia A).
+let previaArquivo = null;
+function abrirPrevia(arquivo) {
+  previaArquivo = arquivo;
+  const painel = $("#prog-previa"), layout = $("#prog-layout");
+  if (!painel || !arquivo) return;
+  painel.hidden = false;
+  layout?.classList.add("com-previa");
+  $("#previa-nome").textContent = arquivo.nome;
+  const url = arquivo.urlPrevia + (arquivo.urlPrevia.includes("?") ? "&" : "?") + "t=" + Date.now();
+  $("#previa-iframe").src = url;
+  $("#previa-navegador").href = arquivo.urlPrevia;
+  $("#previa-baixar").href = arquivo.urlBaixar;
+  $("#previa-baixar").textContent = arquivo.ehHtml ? "Baixar HTML" : "Baixar arquivo";
+  $("#previa-status").textContent = "";
+}
+function fecharPrevia() {
+  $("#prog-previa").hidden = true;
+  $("#prog-layout")?.classList.remove("com-previa");
+  $("#previa-iframe").src = "about:blank";
+}
+function mostrarResultadoProg(arquivos) {
+  for (const arquivo of arquivos || []) {
+    const div = document.createElement("div");
+    div.className = "msg resultado-prog";
+    const testes = (arquivo.testes || []).map((t) => `<li>${escapar(t)}</li>`).join("");
+    div.innerHTML = `
+      <span class="quem">Pronto</span>
+      <strong>${escapar(arquivo.nome)}</strong>
+      ${testes ? `<ul class="resultado-testes">${testes}</ul>` : ""}
+      <div class="prog-acoes">
+        ${arquivo.ehHtml ? '<button type="button" class="btn-mini confirmar" data-acao="previa">Abrir prévia</button>' : ""}
+        <a class="btn-mini" href="${escapar(arquivo.urlPrevia)}" target="_blank" rel="noopener">Abrir no navegador</a>
+        <a class="btn-mini" href="${escapar(arquivo.urlBaixar)}" download>${arquivo.ehHtml ? "Baixar HTML" : "Baixar arquivo"}</a>
+        <button type="button" class="btn-mini" data-acao="pasta">Abrir pasta</button>
+        <button type="button" class="btn-mini" data-acao="copiar">Copiar caminho</button>
+        <span class="meta" aria-live="polite"></span>
+      </div>`;
+    $("#prog-log").appendChild(div);
+    rolarAoFim($("#prog-log"), true);
+    div.querySelector('[data-acao="previa"]')?.addEventListener("click", () => abrirPrevia(arquivo));
+    div.querySelector('[data-acao="pasta"]')?.addEventListener("click", () =>
+      abrirPastaArquivo(arquivo, div.querySelector(".meta")));
+    div.querySelector('[data-acao="copiar"]')?.addEventListener("click", () =>
+      copiarCaminho(arquivo, div.querySelector(".meta")));
+    if (arquivo.ehHtml) abrirPrevia(arquivo);
+  }
+}
+async function abrirPastaArquivo(arquivo, status) {
+  try {
+    const r = await fetch("/api/projetos/abrir-pasta", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-agente-local": "1" },
+      body: JSON.stringify({ nome: arquivo.nome }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(erroAmigavel(r.status, j));
+    if (status) status.textContent = j.texto || "Pasta aberta.";
+  } catch (e) { if (status) status.textContent = e.message; }
+}
+async function copiarCaminho(arquivo, status) {
+  try {
+    await navigator.clipboard.writeText(arquivo.caminho || arquivo.nome);
+    if (status) status.textContent = "Caminho copiado.";
+  } catch {
+    if (status) status.textContent = arquivo.caminho || arquivo.nome;
+  }
+}
+$("#btn-previa-fechar")?.addEventListener("click", fecharPrevia);
+$("#btn-previa-recarregar")?.addEventListener("click", () => { if (previaArquivo) abrirPrevia(previaArquivo); });
+$("#btn-previa-pasta")?.addEventListener("click", () => {
+  if (previaArquivo) abrirPastaArquivo(previaArquivo, $("#previa-status"));
+});
+$("#btn-previa-copiar")?.addEventListener("click", () => {
+  if (previaArquivo) copiarCaminho(previaArquivo, $("#previa-status"));
+});
+for (const [btnSel, celular] of [["#btn-previa-pc", false], ["#btn-previa-celular", true]]) {
+  $(btnSel)?.addEventListener("click", () => {
+    $("#previa-moldura")?.classList.toggle("celular", celular);
+    $("#btn-previa-pc").setAttribute("aria-pressed", String(!celular));
+    $("#btn-previa-celular").setAttribute("aria-pressed", String(celular));
+  });
 }
 
 async function progContinuar(chamada) {
@@ -955,6 +1081,7 @@ async function progContinuar(chamada) {
       mostrarAprovacaoProg(r.aprovacao);
     } else {
       progBalao("assistant", r.texto || "(sem resposta)");
+      mostrarResultadoProg(r.arquivos);
       if ($("#voz-prog").checked && r.texto) falarTexto(r.texto);
     }
   } catch (err) {

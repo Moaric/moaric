@@ -1,10 +1,10 @@
 {
-  "versao": "0.4.12",
+  "versao": "0.4.13",
   "notas": [
-    "Criar: botão Melhorar descrição — o Moaric detalha e traduz sua descrição e mostra o prompt final para você aprovar ou editar antes de gerar.",
-    "Criar: Rascunho rápido, Qualidade (de sempre) e Máxima qualidade — muda a resolução de verdade, com tempo estimado na tela. Sem baixar modelo novo."
+    "Programação: se você mandou criar, o Moaric cria direto na pasta de projetos, sem pedir aprovação, e mostra a prévia do protótipo em painel dividido, com abrir no navegador, baixar, abrir pasta e copiar caminho.",
+    "Conversa e Programação sobem sozinhas ao enviar; microfone e + de anexo no padrão limpo, com animação de ouvindo virando texto. Sempre em português brasileiro."
   ],
-  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.12.zip",
-  "sha256": "47003da5fdef6f47554fd0212f393b05e9659fa71d9b737d2d3fdce3bb636000",
-  "tamanho": 480955
+  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.13.zip",
+  "sha256": "f5f645140a9b26cf9eeae5cd90a63aa35a83553f89012371f1ccca51758ca348",
+  "tamanho": 491707
 }

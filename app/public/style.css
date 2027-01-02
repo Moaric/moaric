@@ -990,3 +990,58 @@ html[data-tema-resolvido="light"][data-paleta="grafite-areia"]{--fundo:#f9fafb;-
 .qualidade-opcao{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--borda);border-radius:999px;padding:7px 13px;cursor:pointer;background:var(--superficie);font-size:.9rem}
 .qualidade-opcao:has(input:checked){border-color:var(--carmim);box-shadow:inset 0 0 0 1px var(--carmim);font-weight:750}
 .qualidade-opcao input{accent-color:var(--carmim);margin:0}
+
+/* v0.4.13 — painel dividido, rolagem, microfone e + no padrão Luna/Muse */
+.rolagem-caixa{position:relative;flex:1;min-height:0;display:flex;flex-direction:column}
+.rolagem-caixa .mensagens{flex:1;min-height:0;overflow-y:auto}
+.btn-voltar-fim{position:absolute;right:12px;bottom:12px;z-index:3;border:1px solid var(--borda);
+  background:var(--superficie-2);color:var(--texto);border-radius:999px;padding:7px 14px;
+  font-size:.85rem;font-weight:650;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.btn-voltar-fim[hidden]{display:none!important}
+#painel-programacao.ativa{max-width:1280px}
+.prog-layout{display:flex;gap:14px;flex:1;min-height:0;align-items:stretch}
+.prog-coluna{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
+.prog-previa{flex:1.15;min-width:0;display:flex;flex-direction:column;gap:10px;
+  background:var(--superficie);border:1px solid var(--borda);border-radius:20px;padding:12px}
+.prog-previa[hidden]{display:none!important}
+.previa-barra{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.previa-barra strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%}
+.previa-acoes{display:flex;gap:6px;flex-wrap:wrap}
+.previa-acoes .btn-mini[aria-pressed="true"]{border-color:var(--carmim);box-shadow:inset 0 0 0 1px var(--carmim);font-weight:750}
+.previa-moldura{flex:1;min-height:320px;display:flex;justify-content:center;background:var(--fundo);
+  border:1px solid var(--borda);border-radius:14px;overflow:hidden}
+.previa-moldura iframe{width:100%;height:100%;min-height:320px;border:0;background:#fff}
+.previa-moldura.celular iframe{width:390px;max-width:100%}
+.previa-rodape{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.previa-rodape .meta{color:var(--muted);font-size:.85rem}
+.msg.resultado-prog{align-self:stretch;max-width:100%;background:var(--superficie);
+  border:1px solid var(--verde);border-bottom-left-radius:4px;display:flex;flex-direction:column;gap:8px}
+.resultado-testes{margin:0;padding-left:20px;color:var(--muted);line-height:1.5;font-size:.92rem}
+@media(max-width:900px){
+  .prog-layout{flex-direction:column;overflow-y:auto}
+  .prog-previa{min-height:70dvh}
+}
+/* Microfone limpo e arredondado (Luna/Muse) + ondinhas ao ouvir */
+.icone-microfone{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;
+  stroke-linecap:round;stroke-linejoin:round;flex:none}
+.icone-microfone rect{fill:currentColor;stroke:none}
+.mic-ondas{display:none;align-items:center;gap:2.5px;margin-left:5px}
+.mic-ondas i{width:3px;height:6px;border-radius:999px;background:currentColor;display:block}
+.ouvindo .mic-ondas{display:inline-flex}
+.ouvindo .mic-ondas i{animation:mic-onda .9s ease-in-out infinite}
+.ouvindo .mic-ondas i:nth-child(2){animation-delay:.15s}
+.ouvindo .mic-ondas i:nth-child(3){animation-delay:.3s}
+@keyframes mic-onda{0%,100%{height:5px}50%{height:14px}}
+.chat-icone.ouvindo,.composer-btn.ouvindo{border-color:var(--carmim);color:var(--destaque-legivel,var(--texto));
+  box-shadow:0 0 0 3px var(--foco);animation:mic-pulso 1.6s ease-in-out infinite}
+@keyframes mic-pulso{0%,100%{box-shadow:0 0 0 2px var(--foco)}50%{box-shadow:0 0 0 6px transparent}}
+/* + de anexo limpo e arredondado (Luna/Muse), padronizado nas abas */
+.icone-mais{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;
+  stroke-linecap:round;stroke-linejoin:round;flex:none}
+.btn-anexar{transition:border-color .15s ease,transform .15s ease}
+.btn-anexar:hover{border-color:var(--carmim)}
+.btn-anexar:active{transform:scale(.94)}
+@media(prefers-reduced-motion:reduce){
+  .ouvindo .mic-ondas i,.chat-icone.ouvindo,.composer-btn.ouvindo{animation:none}
+  .btn-anexar{transition:none}
+}

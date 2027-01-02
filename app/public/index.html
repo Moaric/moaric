@@ -20,8 +20,8 @@
   raiz.dataset.temaResolvido=escuro?"dark":"light";
 }catch(e){document.documentElement.dataset.paleta="moaric-azul";document.documentElement.dataset.temaResolvido="dark";}})();
 </script>
-<link rel="stylesheet" href="style.css?v=0.4.12">
-<link rel="icon" href="moaric.ico?v=0.4.12">
+<link rel="stylesheet" href="style.css?v=0.4.13">
+<link rel="icon" href="moaric.ico?v=0.4.13">
 </head>
 <body>
 <header class="topo">
@@ -68,7 +68,8 @@
 <main>
   <!-- Conversa -->
   <section id="painel-conversa" class="painel ativa">
-    <div id="mensagens" class="mensagens" aria-live="polite"></div>
+    <div class="rolagem-caixa"><div id="mensagens" class="mensagens" aria-live="polite"></div>
+    <button type="button" id="btn-chat-fim" class="btn-voltar-fim" hidden>↓ Voltar ao fim</button></div>
     <div class="conversa-secundarias">
       <label class="voz-check"><input type="checkbox" id="voz-chat"> Ler respostas</label>
       <button id="btn-limpar" class="btn-discreto" title="Apaga o histórico desta conversa">Limpar conversa</button>
@@ -76,11 +77,11 @@
     <form id="form-chat" class="form-chat chat-composer composer-padrao"><div class="anexo-chip" id="anexo-chip-chat" hidden></div><input type="file" id="anexo-arquivo-chat" accept="image/png,image/jpeg,image/webp,.txt,.md,.csv,.json,.js,.mjs,.ts,.html,.css,.py,.ps1,.log,.xml,.yml,.yaml" hidden>
       <textarea id="entrada" rows="2" placeholder="Escreva para o Moaric…" aria-label="Mensagem para o Moaric"></textarea>
       <div class="chat-composer-barra">
-        <button type="button" id="btn-anexar-chat" class="chat-icone" aria-label="Anexar arquivo" title="Anexar imagem ou arquivo de texto">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <button type="button" id="btn-anexar-chat" class="chat-icone btn-anexar" aria-label="Anexar arquivo" title="Anexar imagem ou arquivo de texto">
+          <svg class="icone-mais" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
         </button>
         <button type="button" id="btn-falar-chat" class="chat-icone" aria-label="Falar por voz" title="Falar por voz">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <svg class="icone-microfone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.5M8.5 20.5h7"/></svg><span class="mic-ondas" aria-hidden="true"><i></i><i></i><i></i></span>
         </button>
         <span class="chat-dica">Enter envia · Shift+Enter quebra a linha</span>
         <button type="button" id="btn-ligar" class="btn-ligar" aria-haspopup="dialog">
@@ -130,14 +131,14 @@
           aria-describedby="composer-dica criar-ajuda"
           placeholder="Descreva a imagem que você quer ver…"></textarea>
         <div class="composer-barra">
-          <button type="button" id="btn-anexar-criar" class="composer-btn"
+          <button type="button" id="btn-anexar-criar" class="composer-btn btn-anexar"
             aria-label="Anexar foto de referência" title="Anexar foto de referência">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
+            <svg class="icone-mais" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>
             <span class="composer-btn-rotulo">Foto</span>
           </button>
           <button type="button" id="btn-falar-criar" class="composer-btn" aria-pressed="false"
             aria-label="Ditar a descrição por voz" title="Ditar a descrição por voz (opcional)">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+            <svg class="icone-microfone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.5M8.5 20.5h7"/></svg><span class="mic-ondas" aria-hidden="true"><i></i><i></i><i></i></span>
             <span class="composer-btn-rotulo" id="btn-falar-criar-rotulo">Voz</span>
           </button>
           <button type="button" id="btn-melhorar-descricao" class="composer-btn"
@@ -217,15 +218,18 @@
   <!-- Programação -->
   <section id="painel-programacao" class="painel">
     <p class="explica">Peça em português e o Moaric trabalha só na pasta de projetos autorizada:
-    <strong id="prog-pasta">…</strong>. Ler e listar é direto; <strong>escrever arquivo, commit, push,
-    abrir programa e backup sempre pedem a sua aprovação</strong>, mostrando o que vai acontecer.
+    <strong id="prog-pasta">…</strong>. <strong>Se você mandou criar, ele cria direto</strong> e mostra a prévia
+    aqui do lado. Aprovação com botão só no sensível: commit, push, abrir programa e backup.
     Arquivos sensíveis (senha, chave, token) são bloqueados. <span id="prog-uso"></span></p>
-    <div id="prog-log" class="mensagens" aria-live="polite"></div>
+    <div class="prog-layout" id="prog-layout">
+    <div class="prog-coluna">
+    <div class="rolagem-caixa"><div id="prog-log" class="mensagens" aria-live="polite"></div>
+    <button type="button" id="btn-prog-fim" class="btn-voltar-fim" hidden>↓ Voltar ao fim</button></div>
     <form id="form-prog" class="form-chat chat-composer composer-padrao"><div class="anexo-chip" id="anexo-chip-prog" hidden></div><input type="file" id="anexo-arquivo-prog" accept="image/png,image/jpeg,image/webp,.txt,.md,.csv,.json,.js,.mjs,.ts,.html,.css,.py,.ps1,.log,.xml,.yml,.yaml" hidden>
       <textarea id="prog-entrada" rows="2" maxlength="4000" placeholder="Ex.: liste os arquivos do projeto e me diga o que cada um faz"></textarea>
       <div class="chat-composer-barra">
-        <button type="button" id="btn-anexar-prog" class="chat-icone" aria-label="Anexar arquivo de referência" title="Anexar arquivo de referência (somente leitura)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-        <button type="button" id="btn-falar-prog" class="chat-icone" aria-label="Falar por voz" title="Falar por voz"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+        <button type="button" id="btn-anexar-prog" class="chat-icone btn-anexar" aria-label="Anexar arquivo de referência" title="Anexar arquivo de referência (somente leitura)"><svg class="icone-mais" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="btn-falar-prog" class="chat-icone" aria-label="Falar por voz" title="Falar por voz"><svg class="icone-microfone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.5M8.5 20.5h7"/></svg><span class="mic-ondas" aria-hidden="true"><i></i><i></i><i></i></span></button>
         <span class="chat-dica">Anexo é referência somente leitura</span>
         <label class="voz-check"><input type="checkbox" id="voz-prog"> Ler respostas</label>
         <button type="button" id="btn-prog-historico" class="btn-discreto" aria-expanded="false" aria-controls="prog-historico-caixa">Histórico</button>
@@ -236,6 +240,29 @@
     <div id="prog-historico-caixa" class="historico-caixa" hidden>
       <div class="historico-cabecalho"><strong>Histórico de ações</strong><button id="btn-prog-limpar-historico" class="btn-fantasma">Apagar histórico</button></div>
       <ul id="prog-historico" class="lista"></ul>
+    </div>
+    </div>
+    <aside id="prog-previa" class="prog-previa" hidden aria-label="Prévia do protótipo">
+      <div class="previa-barra">
+        <strong id="previa-nome">Prévia</strong>
+        <span class="previa-acoes">
+          <button type="button" id="btn-previa-pc" class="btn-mini" aria-pressed="true">PC</button>
+          <button type="button" id="btn-previa-celular" class="btn-mini" aria-pressed="false">Celular</button>
+          <button type="button" id="btn-previa-recarregar" class="btn-mini">Recarregar</button>
+          <button type="button" id="btn-previa-fechar" class="btn-mini">Fechar prévia</button>
+        </span>
+      </div>
+      <div class="previa-moldura" id="previa-moldura">
+        <iframe id="previa-iframe" title="Prévia do protótipo gerado"></iframe>
+      </div>
+      <div class="previa-rodape">
+        <a id="previa-navegador" class="btn-mini" href="#" target="_blank" rel="noopener">Abrir no navegador</a>
+        <a id="previa-baixar" class="btn-mini" href="#" download>Baixar HTML</a>
+        <button type="button" id="btn-previa-pasta" class="btn-mini">Abrir pasta</button>
+        <button type="button" id="btn-previa-copiar" class="btn-mini">Copiar caminho</button>
+        <span id="previa-status" class="meta" aria-live="polite"></span>
+      </div>
+    </aside>
     </div>
   </section>
 
@@ -253,7 +280,7 @@
       <label class="sr-only" for="pesquisa-pergunta">O que você quer pesquisar?</label>
       <textarea id="pesquisa-pergunta" rows="2" maxlength="500" placeholder="Ex.: qual é a previsão do tempo para Parelheiros neste fim de semana?"></textarea>
       <div class="chat-composer-barra">
-        <button type="button" id="btn-anexar-pesquisa" class="chat-icone" aria-label="Anexar arquivo como contexto" title="Anexar arquivo como contexto (não vai para a busca)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button type="button" id="btn-anexar-pesquisa" class="chat-icone btn-anexar" aria-label="Anexar arquivo como contexto" title="Anexar arquivo como contexto (não vai para a busca)"><svg class="icone-mais" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg></button>
         <span class="chat-dica">Anexo fica no PC, não vai para a busca</span>
         <button type="button" id="btn-pesquisa-historico" class="btn-discreto" aria-expanded="false" aria-controls="pesquisa-historico-caixa">Histórico</button>
         <button type="submit" id="btn-pesquisar" class="btn-criar-composer">Pesquisar</button>
@@ -356,9 +383,9 @@
 
         <section class="cfg-secao" id="cfg-permissoes" aria-labelledby="cfg-permissoes-titulo" hidden>
           <h3 id="cfg-permissoes-titulo">Permissões e aprovações</h3>
-          <p class="cfg-texto">O Moaric trabalha sozinho no que é leitura e rascunho. Isto aqui <strong>sempre pede o seu OK antes</strong>:</p>
+          <p class="cfg-texto">Se você mandou criar na pasta de projetos, ele cria direto e mostra a prévia. Isto aqui <strong>sempre pede o seu OK antes, com botão claro</strong>:</p>
           <ul class="cfg-lista">
-            <li>Escrever ou alterar arquivo (mostrando o antes e o depois)</li>
+            <li>Apagar, publicar, enviar em seu nome ou gastar (não são ações que ele faz sozinho)</li>
             <li>Salvar no git (commit) e, separado, enviar para a internet (push)</li>
             <li>Abrir programa, fazer backup e guardar resumo na memória</li>
             <li>Enviar mensagem, publicar, apagar ou gastar qualquer coisa</li>
@@ -497,7 +524,7 @@
     <div id="ligacao-controles" class="ligacao-controles" hidden>
       <button type="button" id="btn-ligacao-mudo" class="lig-btn" aria-pressed="false"
         aria-label="Silenciar microfone" title="Silenciar microfone">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        <svg class="icone-microfone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 10.5a6.5 6.5 0 0 0 13 0M12 17v3.5M8.5 20.5h7"/></svg><span class="mic-ondas" aria-hidden="true"><i></i><i></i><i></i></span>
         <span id="btn-ligacao-mudo-rotulo">Mudo</span>
       </button>
       <button type="button" id="btn-ligacao-interromper" class="lig-btn" hidden
@@ -524,6 +551,6 @@
   </div>
 </div>
 
-<script src="app.js?v=0.4.12"></script>
+<script src="app.js?v=0.4.13"></script>
 </body>
 </html>
