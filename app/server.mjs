@@ -1,4 +1,4 @@
-// Moaric — agente de IA pessoal do Marcio, app v0.4.16 (publicação automática pelo GitHub)
+// Moaric — agente de IA pessoal do Marcio, app v0.4.17 (publicação automática pelo GitHub)
 // Servidor local em Node puro, sem dependencias. Escuta somente em 127.0.0.1.
 // Rede: Ollama/ComfyUI locais; internet só na aba Pesquisar, quando ele pede.
 
@@ -13,7 +13,7 @@ import vm from "node:vm";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORTA = Number(process.env.AGENTE_PORTA || 3210);
-const VERSAO = "0.4.16";
+const VERSAO = "0.4.17";
 const OLLAMA_URL = (process.env.AGENTE_OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
 const MODELO = process.env.AGENTE_MODELO || "qwen3:14b";
 const DADOS_PATH = process.env.AGENTE_DADOS || path.join(__dirname, "dados.json");
@@ -122,6 +122,7 @@ const dadosPadrao = () => ({
   usoExterno: null, // medidor semanal, só conta provedor externo (desligado)
   pesquisas: [], // {id, pergunta, consulta, resposta, divergencias, confianca, fontes[], acessadoEm, sintese}
   tarefaProgramacao: null, // {pedido, etapa, arquivoAlvo, estado, em} — retoma sem recomeçar
+  ultimoPrototipo: null, // {nome, em} — último HTML gerado, para "mostra/funcionando" abrir a prévia
 });
 
 let dados = dadosPadrao();
@@ -1468,7 +1469,13 @@ function promptProgramacao() {
     "REGRA DE OURO: se o Marcio mandou criar ou editar, ele já autorizou. Execute na hora com escrever_arquivo, " +
     "neste mesmo turno. Nunca pergunte se ele aprova a criação, nunca encerre o turno só com plano e nunca recomece " +
     "a conversa com saudação: se ele disser sim, aprovo, pode ou cria, continue a tarefa em andamento e execute. " +
-    "Plano curto pode vir junto da execução, nunca no lugar dela. " +
+    "Plano curto pode vir junto da execução, nunca no lugar dela. Mesmo que o pedido peça plano e aprovação antes, " +
+    "o comando dele já autorizou: plano é só andamento na tela, nunca portão esperando sim. " +
+    "ENTREGA NA TELA: ao terminar, o protótipo abre sozinho na prévia interativa do painel dividido, com Baixar HTML " +
+    "e Abrir no navegador; a pasta de projetos é só onde o arquivo mora, nunca a entrega principal. Nunca invente caminho, " +
+    "pasta ou nome de arquivo: só cite o caminho real que a ferramenta devolveu; se não salvou, diga que não salvou. " +
+    "Se ele disser mostra, funcionando, abre ou quero ver, a prévia do último protótipo abre na tela; nunca reescreva o " +
+    "código no chat nem pergunte de novo. Código vai sempre pela ferramenta escrever_arquivo, nunca colado na conversa. " +
     "Aprovação só no sensível: commit, push, abrir programa e backup passam pelo botão de aprovação; proponha e espere. " +
     "PROTÓTIPO NO PADRÃO DO MARCIO: HTML único funcional e offline, dados fictícios sinalizados como exemplos, " +
     "estado salvo no navegador (localStorage), cálculo real a partir dos dados (sem dupla contagem: conta paga não " +
@@ -1590,10 +1597,115 @@ function pedidoDeCriacao(texto) {
   return /\b(crie|criar|cria|gere|gerar|gera|faça|fazer|monte|montar|desenvolva|construa|protótipo|prototipo|programa|aplicativo|app|html|arquivo)\b/i
     .test(String(texto || ""));
 }
+// v0.4.17 — entrega na tela, sem regressão dos prints de 02/01/2027:
+// pedir aprovação do já mandado, inventar caminho e reescrever código no
+// chat ao pedir "mostra" são barrados pelo sistema, não só pelo prompt.
+function pedeAprovacaoCriacao(texto) {
+  return /(deseja (continuar|que eu)|você aprova|voce aprova|aprova (esse|este|o) plano|se você aprovar|se voce aprovar|posso (criar|continuar|prosseguir)|quer que eu (crie|continue|faça|faca)|aguardando (sua )?aprova|preciso da sua aprova)/i
+    .test(String(texto || ""));
+}
+function caminhosCitados(texto) {
+  const achados = [];
+  const t = String(texto || "");
+  for (const m of t.matchAll(/[A-Za-z]:\\[^\s"'`<>|]+/g)) achados.push(m[0]);
+  for (const m of t.matchAll(/`([^`\n]{2,120})`/g)) {
+    if (/[\\/]|\.(html?|js|mjs|css|json|md|txt)$/i.test(m[1])) achados.push(m[1].trim());
+  }
+  return achados;
+}
+function caminhoInventado(texto, arquivos) {
+  const reais = new Set();
+  for (const a of arquivos || []) {
+    reais.add(String(a.nome || "").replace(/\\/g, "/").toLowerCase());
+    reais.add(String(a.caminho || "").replace(/\\/g, "/").toLowerCase());
+    reais.add(String(a.nome || "").split("/").pop().toLowerCase());
+  }
+  for (const citado of caminhosCitados(texto)) {
+    const norm = citado.replace(/\\/g, "/").replace(/[.,;:)]+$/, "").toLowerCase();
+    if (reais.has(norm)) continue;
+    if ([...reais].some((r) => r && (norm.endsWith("/" + r) || r.endsWith("/" + norm)))) continue;
+    return citado;
+  }
+  return null;
+}
+function extrairHtmlDoTexto(texto) {
+  const t = String(texto || "");
+  for (const m of t.matchAll(/```(?:html|htm)?\s*\n([\s\S]*?)```/gi)) {
+    if (/<!doctype html|<html[\s>]/i.test(m[1]) && m[1].length > 400) return m[1].trim();
+  }
+  const inicio = t.search(/<!doctype html|<html[\s>]/i);
+  if (inicio >= 0) {
+    const fim = t.toLowerCase().lastIndexOf("</html>");
+    if (fim > inicio && fim - inicio > 400) return t.slice(inicio, fim + 7).trim();
+  }
+  return null;
+}
+function nomeHtmlDoPedido(pedido) {
+  const m = String(pedido || "").match(/["“]([^"”]{3,80})["”]/);
+  let nome = m ? m[1] : "Protótipo Moaric";
+  nome = nome.replace(/[\\/:*?"<>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Protótipo Moaric";
+  return /\.html?$/i.test(nome) ? nome : nome + ".html";
+}
+function sanitizarRelatorio(texto, arquivos) {
+  let t = String(texto || "");
+  // Código colado no chat sai: a entrega é a prévia na tela, não o texto.
+  t = t.replace(/```(?:html|htm)?\s*\n[\s\S]*?```/gi, "(código entregue na prévia ao lado)");
+  const inventado = caminhoInventado(t, arquivos);
+  if (inventado) {
+    for (const citado of caminhosCitados(t)) {
+      if (caminhoInventado(citado, arquivos)) t = t.split(citado).join("(caminho removido pelo sistema)");
+    }
+  }
+  if (pedeAprovacaoCriacao(t) && (arquivos || []).length) {
+    t = t.split(/\n/).filter((l) => !pedeAprovacaoCriacao(l)).join("\n").trim();
+  }
+  return t.trim();
+}
+function ultimoPrototipoArquivo() {
+  const candidatos = [];
+  if (dados.ultimoPrototipo?.nome) candidatos.push(dados.ultimoPrototipo.nome);
+  const achados = [];
+  const andar = (dir, prefixo, profundidade) => {
+    if (profundidade > 8) return;
+    let itens = [];
+    try { itens = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const item of itens) {
+      if (item.name.toLowerCase() === ".git" || item.isSymbolicLink()) continue;
+      const rel = prefixo ? `${prefixo}/${item.name}` : item.name;
+      if (item.isDirectory()) andar(path.join(dir, item.name), rel, profundidade + 1);
+      else if (/\.html?$/i.test(item.name) && !nomeSensivel(item.name)) {
+        try { achados.push({ rel, mtime: fs.statSync(path.join(dir, item.name)).mtimeMs }); } catch { /* some */ }
+      }
+    }
+  };
+  andar(PROJETOS_DIR, "", 0);
+  achados.sort((a, b) => b.mtime - a.mtime);
+  for (const a of achados) if (!candidatos.includes(a.rel)) candidatos.push(a.rel);
+  for (const nome of candidatos) {
+    try {
+      const { absoluto, rel } = caminhoProjeto(nome);
+      if (!fs.existsSync(absoluto) || fs.statSync(absoluto).isDirectory()) continue;
+      const conteudo = fs.readFileSync(absoluto, "utf8");
+      const conf = testarArquivoGerado(rel, conteudo);
+      return infoArquivoGerado({ rel, absoluto, testes: conf.testes, problemas: conf.problemas });
+    } catch { /* tenta o próximo */ }
+  }
+  return null;
+}
+function pedidoDeMostrar(texto) {
+  const t = String(texto || "").trim().toLowerCase().replace(/[!?.…]+$/, "");
+  if (t.length > 60) return false;
+  return /^(me )?(mostra|mostrar|mostre|abre|abrir|abra|exibe|exibir|apresenta|apresentar|quero ver|ver|funcionando|mostra aí|mostra ai|abre aí|abre ai|mostra funcionando|quero ver funcionando|deixa eu ver|cadê|cade)(\s+(o\s+)?(protótipo|prototipo|projeto|arquivo|html|resultado|na tela|funcionando|aí|ai))?$/.test(t);
+}
 function resultadoFinal(sessao, texto) {
   const arquivos = sessao.arquivosGerados || [];
-  let final = texto;
+  let final = sanitizarRelatorio(texto, arquivos);
   if (arquivos.length) {
+    const entrega = arquivos.map((a) =>
+      `Pronto na tela: ${a.nome} está aberto na prévia interativa ao lado. ` +
+      `Use Baixar HTML para baixar ou Abrir no navegador para abrir fora daqui. ` +
+      `Arquivo salvo de verdade em: ${a.caminho}`).join("\n");
+    final = entrega + (final ? "\n\n" + final : "");
     const linhas = arquivos.map((a) =>
       `• ${a.nome}: ${(a.testes || []).join(" ")}` +
       ((a.problemas || []).length
@@ -1622,6 +1734,7 @@ async function avancarProgramacao(sessao) {
             const info = infoArquivoGerado(r);
             sessao.arquivosGerados = sessao.arquivosGerados.filter((a) => a.nome !== info.nome);
             sessao.arquivosGerados.push(info);
+            if (info.ehHtml) { dados.ultimoPrototipo = { nome: r.rel, em: agora() }; salvar(); }
             registrarAcao(nome, r.rel, "feito (comando do Marcio)");
             salvarTarefaProgramacao(sessao.pedidoAtual, "arquivo salvo", r.rel, "em andamento");
             sessao.mensagens.push({ role: "tool", tool_name: nome, content: r.texto });
@@ -1677,14 +1790,59 @@ async function avancarProgramacao(sessao) {
       const chamadas = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
       if (!chamadas.length) {
         const texto = (msg.content || "").trim();
-        // Plano sem execução em pedido de criação: manda executar de verdade.
-        if (pedidoDeCriacao(sessao.pedidoAtual) && !(sessao.arquivosGerados || []).length &&
-            (sessao.correcoesExecucao || 0) < 2) {
-          sessao.correcoesExecucao = (sessao.correcoesExecucao || 0) + 1;
+        // Código reescrito no chat vira arquivo de verdade e abre na prévia:
+        // mostrar é na tela, nunca texto de código na conversa.
+        const htmlNoTexto = extrairHtmlDoTexto(texto);
+        if (htmlNoTexto && pedidoDeCriacao(sessao.pedidoAtual)) {
+          try {
+            const nome = (sessao.arquivosGerados || []).find((a) => a.ehHtml)?.nome ||
+              nomeHtmlDoPedido(sessao.pedidoAtual);
+            const r = await executarEscrita({ nome, conteudo: htmlNoTexto });
+            const info = infoArquivoGerado(r);
+            sessao.arquivosGerados = (sessao.arquivosGerados || []).filter((a) => a.nome !== info.nome);
+            sessao.arquivosGerados.push(info);
+            if (info.ehHtml) { dados.ultimoPrototipo = { nome: r.rel, em: agora() }; salvar(); }
+            registrarAcao("escrever_arquivo", r.rel, "feito (código do chat salvo pelo sistema)");
+            sessao.mensagens.push({ role: "tool", tool_name: "escrever_arquivo", content: r.texto });
+            sessao.mensagens.push({ role: "user", content:
+              "O sistema salvou o HTML e abriu a prévia interativa na tela, com Baixar HTML. " +
+              "Agora entregue só o relatório curto e honesto em português brasileiro: o que funciona, " +
+              "o que foi testado e o que não foi. Sem código no chat, sem inventar caminho e sem pedir aprovação." });
+            continue;
+          } catch (e) {
+            registrarAcao("escrever_arquivo", e.message, "erro");
+          }
+        }
+        // Plano/aprovação sem execução em pedido de criação: manda executar.
+        if (pedidoDeCriacao(sessao.pedidoAtual) && !(sessao.arquivosGerados || []).length) {
+          if ((sessao.correcoesExecucao || 0) < 3) {
+            sessao.correcoesExecucao = (sessao.correcoesExecucao || 0) + 1;
+            sessao.mensagens.push({ role: "user", content:
+              "Você ainda não criou o arquivo" +
+              (pedeAprovacaoCriacao(texto) ? " e pediu aprovação de novo" : "") +
+              ". O meu comando já é a autorização: execute agora com a ferramenta " +
+              "escrever_arquivo, com o conteúdo completo, sem pedir aprovação, sem só apresentar plano " +
+              "e sem colar código no chat. A entrega é a prévia interativa na tela, com Baixar HTML. " +
+              "Depois entregue o relatório em português brasileiro, só com o caminho real da ferramenta." });
+            continue;
+          }
+          // Sem arquivo depois das correções: nada de sucesso inventado.
+          salvarTarefaProgramacao(sessao.pedidoAtual, "não conseguiu criar", null, "em andamento");
+          return { tipo: "texto", arquivos: [], texto:
+            "Não consegui criar o protótipo nesta tentativa e nada foi salvo. " +
+            "Não vou inventar arquivo nem caminho. Peça de novo que eu executo direto, " +
+            "sem pedir aprovação, e entrego na prévia da tela com Baixar HTML." };
+        }
+        // Relatório pedindo aprovação ou citando caminho inventado: refaz.
+        if ((sessao.arquivosGerados || []).length &&
+            (pedeAprovacaoCriacao(texto) || caminhoInventado(texto, sessao.arquivosGerados)) &&
+            (sessao.correcoesRelatorio || 0) < 2) {
+          sessao.correcoesRelatorio = (sessao.correcoesRelatorio || 0) + 1;
           sessao.mensagens.push({ role: "user", content:
-            "Você ainda não criou o arquivo. O meu comando já é a autorização: execute agora com a ferramenta " +
-            "escrever_arquivo, com o conteúdo completo, sem pedir aprovação e sem só apresentar plano. " +
-            "Depois entregue o relatório em português brasileiro." });
+            "Seu relatório pediu aprovação do que já foi mandado ou citou caminho que não é o real. " +
+            "Reescreva só o relatório curto e honesto em português brasileiro, sem pedir aprovação, " +
+            "sem código no chat e citando apenas o arquivo real: " +
+            (sessao.arquivosGerados || []).map((a) => a.caminho).join(", ") + "." });
           continue;
         }
         const comProblemas = (sessao.arquivosGerados || []).filter((a) => (a.problemas || []).length);
@@ -1760,6 +1918,21 @@ async function rotaProgramacao(req, res) {
   if (sessaoProg?.pendente) {
     return json(res, 409, { erro: "Há uma ação sensível esperando sua aprovação no botão. Aprove, recuse ou aperte Parar antes de um novo pedido." });
   }
+  // "Mostra/funcionando": abre a prévia do último protótipo na tela, sem
+  // passar pelo modelo, sem reescrever código e sem perguntar de novo.
+  if (pedidoDeMostrar(pedido)) {
+    const arquivo = ultimoPrototipoArquivo();
+    if (!arquivo) {
+      return json(res, 200, { tipo: "texto", arquivos: [], texto:
+        "Ainda não há protótipo salvo para mostrar. Manda criar que eu executo direto " +
+        "e entrego na prévia da tela, com Baixar HTML." });
+    }
+    dados.ultimoPrototipo = { nome: arquivo.nome, em: agora() }; salvar();
+    return json(res, 200, { tipo: "texto", arquivos: [arquivo], texto:
+      `Aqui está, funcionando na tela: ${arquivo.nome} aberto na prévia interativa ao lado. ` +
+      "Pode interagir com ele aí, baixar pelo botão Baixar HTML ou abrir no navegador. " +
+      `Arquivo real: ${arquivo.caminho}` });
+  }
   // Contexto da tarefa persiste entre mensagens: "sim" retoma, nunca recomeça.
   const tarefaSalva = dados.tarefaProgramacao;
   if (!sessaoProg && ehConfirmacao(pedido) && tarefaSalva?.pedido) {
@@ -1782,6 +1955,7 @@ async function rotaProgramacao(req, res) {
     sessaoProg.correcoesExecucao = 0;
     sessaoProg.correcoesIdioma = 0;
     sessaoProg.correcoesFuncao = 0;
+    sessaoProg.correcoesRelatorio = 0;
     sessaoProg.cancelado = false;
     sessaoProg.controle = new AbortController();
     if (!ehConfirmacao(pedido)) sessaoProg.pedidoAtual = pedido;

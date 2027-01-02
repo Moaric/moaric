@@ -1066,3 +1066,37 @@ html[data-tema-resolvido="light"][data-paleta="grafite-areia"]{--fundo:#f9fafb;-
 .cfg-pilula-atualizacao.nova{background:color-mix(in srgb,#f97316 18%,transparent);
   border-color:#f97316;color:var(--texto)}
 .cfg-pilula-atualizacao.erro{background:var(--aprovacao-fundo);border-color:var(--aprovacao-borda);color:var(--texto)}
+
+/* v0.4.17 — rolagem de verdade: conversa ocupa a altura que sobra, só a
+   área de mensagens rola e o composer fica fora dela (nunca por cima).
+   A última mensagem fica totalmente visível acima da barra de digitação. */
+html,body{height:100dvh}
+body{overflow:hidden}
+main{flex:1;min-height:0}
+.painel.ativa{min-height:0;overflow-y:auto}
+#painel-conversa.ativa,#painel-programacao.ativa{height:auto;min-height:0;overflow:hidden}
+#painel-conversa .rolagem-caixa,#painel-programacao .rolagem-caixa{flex:1;min-height:0}
+#painel-conversa .mensagens,#painel-programacao #prog-log{
+  flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+  padding-bottom:28px;scroll-padding-bottom:28px}
+#painel-conversa .composer-padrao,#painel-programacao .composer-padrao{
+  position:static;flex:none;margin-top:10px}
+#painel-conversa .conversa-secundarias,#painel-conversa .voz-detalhe{flex:none}
+.prog-layout{min-height:0}
+.prog-coluna{min-height:0}
+@media(max-width:900px){
+  .prog-layout{overflow-y:auto}
+  #painel-programacao .rolagem-caixa{min-height:320px}
+}
+@media(max-width:720px){
+  #painel-conversa.ativa,#painel-programacao.ativa{height:auto;min-height:0}
+}
+
+/* v0.4.17 — consentimento do comando de voz, linguagem simples */
+.consentimento-voz{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:30;
+  width:min(520px,calc(100vw - 24px));background:var(--superficie);color:var(--texto);
+  border:1px solid var(--borda);border-radius:20px;padding:18px;
+  box-shadow:0 18px 48px rgba(0,0,0,.35);line-height:1.55}
+.consentimento-voz strong{font-size:1.05rem}
+.consentimento-voz p{margin:8px 0 14px;color:var(--muted)}
+.consentimento-voz-acoes{display:flex;gap:10px;flex-wrap:wrap}

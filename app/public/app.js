@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (s) => document.querySelector(s);
-const VERSAO_TELA = "0.4.16";
+const VERSAO_TELA = "0.4.17";
 
 // Erro nunca aparece cru: rota que o servidor antigo não conhece (tela nova,
 // motor antigo) vira orientação clara + aviso de atualização.
@@ -35,27 +35,43 @@ async function api(caminho, opcoes = {}) {
   return j;
 }
 
-// ---------- rolagem (v0.4.13) ----------
-// Conversa sobe sozinha ao enviar/receber, rolando o contêiner (não a página).
-// Se ele rolou para cima para reler, não puxa de volta: mostra "voltar ao fim".
+// ---------- rolagem (v0.4.17) ----------
+// Enter/enviar e resposta nova: a conversa rola sozinha até o fim, com a
+// última mensagem totalmente visível ACIMA da barra de digitação, igual à
+// Luna. Só não puxa se ele rolou para cima para reler o histórico; aí fica
+// o botão "Voltar ao fim". Vale para Conversa e Programação.
+const relendoHistorico = new Map();
 function pertoDoFim(caixa) {
   return caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 140;
 }
 function rolarAoFim(caixa, forcar = false) {
   if (!caixa) return;
-  if (forcar || pertoDoFim(caixa)) {
-    requestAnimationFrame(() => { caixa.scrollTop = caixa.scrollHeight; });
+  if (forcar) relendoHistorico.set(caixa.id, false);
+  if (forcar || !relendoHistorico.get(caixa.id)) {
+    const ir = () => {
+      caixa.scrollTop = caixa.scrollHeight;
+      atualizarBotaoFim(caixa);
+    };
+    // Agora, no próximo quadro e depois do layout assentar (fonte, anexo,
+    // prévia abrindo): a última mensagem nunca fica atrás do composer.
+    ir();
+    requestAnimationFrame(() => requestAnimationFrame(ir));
+    setTimeout(ir, 60);
+    setTimeout(ir, 320);
   }
   atualizarBotaoFim(caixa);
 }
 function atualizarBotaoFim(caixa) {
   const btn = caixa?.id === "mensagens" ? $("#btn-chat-fim")
     : caixa?.id === "prog-log" ? $("#btn-prog-fim") : null;
-  if (btn) btn.hidden = pertoDoFim(caixa);
+  if (btn) btn.hidden = pertoDoFim(caixa) && !relendoHistorico.get(caixa.id);
 }
 for (const [caixaSel, btnSel] of [["#mensagens", "#btn-chat-fim"], ["#prog-log", "#btn-prog-fim"]]) {
   const caixa = $(caixaSel), btn = $(btnSel);
-  caixa?.addEventListener("scroll", () => atualizarBotaoFim(caixa), { passive: true });
+  caixa?.addEventListener("scroll", () => {
+    relendoHistorico.set(caixa.id, !pertoDoFim(caixa));
+    atualizarBotaoFim(caixa);
+  }, { passive: true });
   btn?.addEventListener("click", () => rolarAoFim(caixa, true));
 }
 
@@ -186,7 +202,7 @@ $("#form-chat").addEventListener("submit", async (e) => {
         if (parte.tipo === "trecho") {
           resposta += parte.texto;
           corpo.textContent = resposta;
-          rolarAoFim($("#mensagens"));
+          rolarAoFim($("#mensagens")); // respeita reler histórico
         } else if (parte.tipo === "erro") {
           corpo.closest(".msg").className = "msg erro";
           corpo.textContent = parte.mensagem;
@@ -199,6 +215,7 @@ $("#form-chat").addEventListener("submit", async (e) => {
       if ($("#voz-chat").checked) falarTexto(resposta);
     }
     if (!resposta && corpo.textContent === "Pensando…") corpo.textContent = "(sem resposta)";
+    rolarAoFim($("#mensagens"));
   } catch (err) {
     if (err.name === "AbortError") {
       corpo.textContent = (resposta || "") + "\n\n[resposta interrompida por você]";
@@ -781,22 +798,67 @@ $("#form-aprovacao").addEventListener("submit", async (e) => {
 
 
 // ---------- voz opcional do navegador (desligada por padrão) ----------
-// v0.4.2: permissão conferida antes de ouvir, erro nunca empilhado e
-// silêncio/interrupção tratados com calma, sem código cru na tela.
+// v0.4.17: o reconhecimento é do navegador (Edge/Chrome) e pode enviar o
+// áudio ao serviço dele para virar texto — não é o Moaric enviando, e não
+// há reconhecimento local instalado neste PC. Por isso o microfone só liga
+// depois do "Permitir" dele, guardado neste navegador, explicado em
+// linguagem simples. Sem permissão, botão nenhum fica só dando erro:
+// ele escolhe permitir ou digitar. Permissão do microfone conferida antes
+// de ouvir, erro nunca empilhado, sem código cru na tela.
 let ditando = false;
+let recAtual = null;
+const VOZ_CONSENTIMENTO_CHAVE = "moaric-voz-navegador-permitida";
+function vozConsentida() {
+  try { return localStorage.getItem(VOZ_CONSENTIMENTO_CHAVE) === "sim"; }
+  catch { return false; }
+}
+function textoConsentimentoVoz() {
+  return "Para transformar sua fala em texto, quem ouve é o navegador (Edge/Chrome), " +
+    "e ele pode enviar o áudio ao serviço dele. O Moaric não grava nem guarda esse áudio, " +
+    "e o microfone só liga quando você tocar nele. Se permitir, fica guardado neste navegador " +
+    "e você pode voltar a digitar quando quiser. Sem permitir, é só digitar o pedido.";
+}
+function pedirConsentimentoVoz() {
+  if (vozConsentida()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    document.querySelectorAll(".consentimento-voz").forEach((el) => el.remove());
+    const caixa = document.createElement("div");
+    caixa.className = "consentimento-voz";
+    caixa.setAttribute("role", "dialog");
+    caixa.setAttribute("aria-label", "Permitir comando de voz do navegador");
+    caixa.innerHTML = `<strong>Comando de voz</strong><p>${escapar(textoConsentimentoVoz())}</p>
+      <div class="consentimento-voz-acoes">
+        <button type="button" class="btn-primario" data-voz="sim">Permitir e falar</button>
+        <button type="button" class="btn-fantasma" data-voz="nao">Agora não, vou digitar</button>
+      </div>`;
+    document.body.appendChild(caixa);
+    const fechar = (sim) => {
+      caixa.remove();
+      if (sim) { try { localStorage.setItem(VOZ_CONSENTIMENTO_CHAVE, "sim"); } catch { /* segue */ } }
+      resolve(sim);
+    };
+    caixa.querySelector('[data-voz="sim"]').addEventListener("click", () => fechar(true));
+    caixa.querySelector('[data-voz="nao"]').addEventListener("click", () => fechar(false));
+    caixa.querySelector('[data-voz="sim"]').focus();
+  });
+}
 
 function mensagemErroVoz(codigo) {
   switch (codigo) {
     case "not-allowed":
-    case "service-not-allowed":
       return "O microfone está sem permissão para esta página. No Edge, clique no cadeado ao lado do endereço, " +
         "libere o Microfone em Permissões deste site e tente de novo — ou digite o pedido.";
+    case "service-not-allowed":
+      return "O serviço de voz do navegador não deixou ouvir agora. Isso é do Edge/Chrome, não do seu microfone: " +
+        "confira se o microfone está liberado no cadeado ao lado do endereço e tente de novo. " +
+        "Se continuar, digite o pedido que o Moaric executa do mesmo jeito.";
     case "no-mic":
       return "Não encontrei um microfone neste PC. Conecte um microfone ou digite o pedido.";
     case "mic-ocupado":
       return "O microfone parece ocupado por outro programa. Feche o que estiver usando ele e tente de novo, ou digite.";
     case "network":
-      return "O reconhecimento de voz do navegador falhou agora. Confira a internet dele e tente de novo, ou digite o pedido.";
+      return "O serviço de voz do navegador não respondeu (ele depende da internet do Edge/Chrome). " +
+        "Confira a conexão e tente de novo, ou digite o pedido que o Moaric executa do mesmo jeito.";
     case "audio-capture":
       return "Não consegui captar som do microfone. Confira se ele é o microfone certo do PC e tente de novo, ou digite.";
     case "no-speech":
@@ -849,7 +911,16 @@ function falarTexto(texto) {
 }
 
 async function ouvirPara(campo, aoErrar, aoMudarEstado) {
-  if (ditando) return; // um ditado por vez: clique repetido não empilha erro
+  if (ditando) { // tocar de novo para de ouvir, sem erro
+    try { recAtual?.stop(); } catch { /* já parou */ }
+    return;
+  }
+  if (!(await pedirConsentimentoVoz())) {
+    aoErrar("Tudo bem, sem voz do navegador. Digite o pedido aqui que o Moaric executa do mesmo jeito. " +
+      "Quando quiser falar, toque no microfone e em Permitir e falar.");
+    campo.focus();
+    return;
+  }
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!R) {
     aoErrar("Este navegador não tem reconhecimento de voz. Use o Edge ou o Chrome, ou digite o pedido.");
@@ -864,11 +935,12 @@ async function ouvirPara(campo, aoErrar, aoMudarEstado) {
     return;
   }
   const rec = new R();
+  recAtual = rec;
   rec.lang = "pt-BR";
   rec.interimResults = true; // fala vira texto na caixa enquanto ele fala
   const base = campo.value ? campo.value.replace(/\s+$/, "") + " " : "";
   let terminou = false;
-  const fechar = () => { if (!terminou) { terminou = true; ditando = false; aoMudarEstado?.(false); } };
+  const fechar = () => { if (!terminou) { terminou = true; ditando = false; recAtual = null; aoMudarEstado?.(false); } };
   rec.onstart = () => aoMudarEstado?.(true);
   rec.onend = fechar;
   rec.onresult = (e) => {
@@ -896,7 +968,7 @@ for (const [btnSel, campoSel, logSel] of [
     ouvirPara($(campoSel), (m) => avisoVozUnico(logSel, m), (ouvindo) => {
       estadoBotaoMic(btn, ouvindo);
       if (ouvindo) avisoVozUnico(logSel,
-        "Ouvindo… fale agora. O reconhecimento do navegador pode enviar o áudio a um serviço externo.");
+        "Ouvindo… fale agora, sua fala vira texto na caixa. Toque no microfone de novo para parar.");
     });
   });
 }
@@ -912,7 +984,7 @@ $("#btn-falar-criar")?.addEventListener("click", () => {
     if (rotulo) rotulo.textContent = ouvindo ? "Ouvindo…" : "Voz";
     if (ouvindo && status) {
       status.className = "criar-status";
-      status.textContent = "Ouvindo… fale a descrição. O reconhecimento do navegador pode enviar o áudio a um serviço externo.";
+      status.textContent = "Ouvindo… fale a descrição, ela vira texto na caixa. Toque em Voz de novo para parar.";
     }
   });
 });
@@ -1024,7 +1096,7 @@ function mostrarResultadoProg(arquivos) {
         <span class="meta" aria-live="polite"></span>
       </div>`;
     $("#prog-log").appendChild(div);
-    rolarAoFim($("#prog-log"), true);
+    rolarAoFim($("#prog-log"));
     div.querySelector('[data-acao="previa"]')?.addEventListener("click", () => abrirPrevia(arquivo));
     div.querySelector('[data-acao="pasta"]')?.addEventListener("click", () =>
       abrirPastaArquivo(arquivo, div.querySelector(".meta")));
