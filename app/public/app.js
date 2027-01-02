@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (s) => document.querySelector(s);
-const VERSAO_TELA = "0.4.13";
+const VERSAO_TELA = "0.4.14";
 
 // Erro nunca aparece cru: rota que o servidor antigo não conhece (tela nova,
 // motor antigo) vira orientação clara + aviso de atualização.

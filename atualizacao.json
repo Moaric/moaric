@@ -1,10 +1,10 @@
 {
-  "versao": "0.4.13",
+  "versao": "0.4.14",
   "notas": [
-    "Programação: se você mandou criar, o Moaric cria direto na pasta de projetos, sem pedir aprovação, e mostra a prévia do protótipo em painel dividido, com abrir no navegador, baixar, abrir pasta e copiar caminho.",
-    "Conversa e Programação sobem sozinhas ao enviar; microfone e + de anexo no padrão limpo, com animação de ouvindo virando texto. Sempre em português brasileiro."
+    "Programação: protótipo agora precisa funcionar de verdade. O Moaric testa o que criou antes de entregar, corrige casca e sucesso falso, e o relatório diz o que foi testado e o que não foi.",
+    "Design dos protótipos no seu padrão: limpo e premium, menu no PC e barra no celular, temas, máscaras de dinheiro e data e cálculo real."
   ],
-  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.13.zip",
-  "sha256": "f5f645140a9b26cf9eeae5cd90a63aa35a83553f89012371f1ccca51758ca348",
-  "tamanho": 491707
+  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.14.zip",
+  "sha256": "16b6339c9ca4f1619c542202d83db3e9ea97d15736cdbe4248988521ac707de9",
+  "tamanho": 788371
 }

@@ -1,4 +1,4 @@
-// Moaric — agente de IA pessoal do Marcio, app v0.4.13 (publicação automática pelo GitHub)
+// Moaric — agente de IA pessoal do Marcio, app v0.4.14 (publicação automática pelo GitHub)
 // Servidor local em Node puro, sem dependencias. Escuta somente em 127.0.0.1.
 // Rede: Ollama/ComfyUI locais; internet só na aba Pesquisar, quando ele pede.
 
@@ -9,10 +9,11 @@ import { fileURLToPath } from "node:url";
 import { randomUUID, createHash } from "node:crypto";
 import zlib from "node:zlib";
 import { spawn, execFile } from "node:child_process";
+import vm from "node:vm";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORTA = Number(process.env.AGENTE_PORTA || 3210);
-const VERSAO = "0.4.13";
+const VERSAO = "0.4.14";
 const OLLAMA_URL = (process.env.AGENTE_OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
 const MODELO = process.env.AGENTE_MODELO || "qwen3:14b";
 const DADOS_PATH = process.env.AGENTE_DADOS || path.join(__dirname, "dados.json");
@@ -943,12 +944,122 @@ if (ATUALIZACAO_URL) {
 // pasta permitida: escrever executa direto (com cópia do anterior em backups).
 // Aprovação com botão claro fica só no sensível: commit, push, abrir
 // programa, backup. Apagar/publicar/enviar/gastar não são ferramentas daqui.
+// v0.4.14 — função de verdade, sem sucesso falso. Além de sintaxe, o sistema
+// executa o JavaScript do protótipo isolado (DOM/localStorage falsos),
+// simula os cliques declarados no HTML, confere máscaras e procura casca:
+// "Implementar lógica", alerta de sucesso sem salvar e valor fixo fingindo
+// cálculo viram problema que volta ao modelo para corrigir antes do relatório.
+function elementoFalso(registro, id) {
+  const el = {
+    id: id || "", value: "", textContent: "", innerHTML: "", checked: false,
+    style: {}, dataset: {}, children: [],
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    addEventListener() {}, removeEventListener() {}, appendChild(c) { registro.domMudou = true; return c; },
+    remove() { registro.domMudou = true; }, focus() {}, click() {},
+    querySelector: () => elementoFalso(registro), querySelectorAll: () => [],
+    setAttribute() {}, getAttribute: () => null,
+  };
+  return new Proxy(el, {
+    get(alvo, prop) {
+      if (prop in alvo) return alvo[prop];
+      return (...args) => elementoFalso(registro);
+    },
+    set(alvo, prop, valor) {
+      if (["value", "textContent", "innerHTML"].includes(prop) && alvo[prop] !== valor) registro.domMudou = true;
+      alvo[prop] = valor;
+      return true;
+    },
+  });
+}
+function executarPrototipoIsolado(scripts, html) {
+  const registro = { alertas: [], salvou: false, domMudou: false, erros: [], mascaras: [] };
+  const memoria = new Map();
+  const elementos = new Map();
+  const documento = {
+    getElementById(id) {
+      if (!elementos.has(id)) elementos.set(id, elementoFalso(registro, id));
+      return elementos.get(id);
+    },
+    querySelector: () => elementoFalso(registro),
+    querySelectorAll: () => [],
+    createElement: () => elementoFalso(registro),
+    addEventListener() {}, body: elementoFalso(registro, "body"),
+    documentElement: elementoFalso(registro, "html"),
+  };
+  const contexto = {
+    console: { log() {}, warn() {}, error() {} },
+    document: documento,
+    localStorage: {
+      getItem: (k) => (memoria.has(k) ? memoria.get(k) : null),
+      setItem(k, v) { memoria.set(k, String(v)); registro.salvou = true; },
+      removeItem(k) { memoria.delete(k); registro.salvou = true; },
+      clear() { memoria.clear(); registro.salvou = true; },
+    },
+    alert: (m) => registro.alertas.push(String(m)),
+    confirm: () => true, prompt: () => "",
+    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    requestAnimationFrame: () => 0,
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    location: { reload() {}, href: "" }, navigator: { language: "pt-BR" },
+    Intl, Date, Math, JSON, Number, String, Boolean, Array, Object,
+    parseFloat, parseInt, isNaN, encodeURIComponent, decodeURIComponent,
+  };
+  contexto.window = contexto;
+  contexto.globalThis = contexto;
+  vm.createContext(contexto);
+  for (const codigo of scripts) {
+    try { vm.runInContext(codigo, contexto, { timeout: 2000 }); }
+    catch (e) { registro.erros.push("ao abrir: " + e.message); }
+  }
+  // Máscaras: chama funções de máscara/formatação com valor cru e confere.
+  for (const nome of Object.keys(contexto)) {
+    if (typeof contexto[nome] !== "function") continue;
+    const ehDinheiro = /mascara|format/i.test(nome) && /dinheiro|valor|moeda|real/i.test(nome);
+    const ehData = /mascara|format/i.test(nome) && /data/i.test(nome);
+    if (!ehDinheiro && !ehData) continue;
+    const cru = ehDinheiro ? "123456" : "01012027";
+    const el = elementoFalso(registro); el.value = cru;
+    let saida = null;
+    try { saida = contexto[nome](cru); } catch { /* tenta com elemento */ }
+    if (typeof saida !== "string" || !saida) {
+      try { contexto[nome](el); saida = el.value; } catch { /* idem */ }
+    }
+    if (typeof saida !== "string" || !saida) {
+      try { contexto[nome]({ target: el }); saida = el.value; } catch { /* idem */ }
+    }
+    const formatou = typeof saida === "string" && saida !== cru && /[.,/]/.test(saida);
+    registro.mascaras.push({ nome, cru, saida: String(saida ?? ""), formatou });
+  }
+  // Cliques declarados no HTML (onclick="funcao(...)"): simula cada um.
+  const chamadas = [...html.matchAll(/onclick\s*=\s*"([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1]);
+  for (const nome of [...new Set(chamadas)]) {
+    if (typeof contexto[nome] !== "function") {
+      registro.erros.push(`botão chama ${nome}(), que não existe`);
+      continue;
+    }
+    const antes = { alertas: registro.alertas.length, salvou: registro.salvou, dom: registro.domMudou };
+    try { contexto[nome](); }
+    catch (e) { registro.erros.push(`${nome}(): ${e.message}`); continue; }
+    const alertouSucesso = registro.alertas.slice(antes.alertas)
+      .some((a) => /sucesso|adicionad|salv|apagad|restaurad|exclu/i.test(a));
+    if (alertouSucesso && !registro.salvou && registro.domMudou === antes.dom) {
+      registro.erros.push(`${nome}() anuncia sucesso sem salvar nem mudar a tela (sucesso falso)`);
+    }
+  }
+  return registro;
+}
 function testarArquivoGerado(rel, conteudo) {
   const testes = [];
+  const problemas = [];
   const ext = (rel.split(".").pop() || "").toLowerCase();
   if (ext === "html" || ext === "htm") {
     testes.push(/<!doctype html|<html[\s>]/i.test(conteudo)
       ? "Estrutura HTML presente." : "Aviso: estrutura HTML incompleta (sem <!DOCTYPE html> ou <html>).");
+    if (!/<!doctype html|<html[\s>]/i.test(conteudo)) problemas.push("estrutura HTML incompleta");
+    const cascas = (conteudo.match(/implementar l[óo]gica|implementar aqui|TODO|FIXME|l[óo]gica aqui/gi) || []).length;
+    if (cascas) problemas.push(`${cascas} trecho(s) de casca ("Implementar lógica"/TODO) no lugar de função de verdade`);
+    if (!/<meta[^>]+name=["']viewport["']/i.test(conteudo)) problemas.push("sem viewport (celular quebra)");
+    if (!/@media/i.test(conteudo)) problemas.push("sem @media (sem layout de celular/barra inferior)");
     const scripts = [...conteudo.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]);
     let erroJs = null;
     for (const codigo of scripts) {
@@ -957,14 +1068,37 @@ function testarArquivoGerado(rel, conteudo) {
     testes.push(scripts.length
       ? (erroJs ? `Erro de sintaxe no JavaScript: ${erroJs}` : `JavaScript conferido (${scripts.length} bloco(s), sem erro de sintaxe).`)
       : "Sem JavaScript embutido para conferir.");
+    if (erroJs) problemas.push("erro de sintaxe no JavaScript: " + erroJs);
+    const temFormulario = /<(input|select|textarea|button)[\s>]/i.test(conteudo);
+    if (temFormulario && scripts.length && !/localStorage/.test(conteudo)) {
+      problemas.push("tem formulário/botões mas não salva no navegador (sem localStorage)");
+    }
+    if (/\b(sobra|total|meta|saldo)\b/i.test(conteudo) && /R\$\s*\d{3,}/.test(conteudo) &&
+        !/[+\-*/]/.test(scripts.join(" "))) {
+      problemas.push("valor em R$ fixo na tela sem cálculo no JavaScript (número fingindo conta)");
+    }
+    if (scripts.length && !erroJs) {
+      const r = executarPrototipoIsolado(scripts, conteudo);
+      testes.push(`Execução isolada: abriu sem travar, ${r.alertas.length} alerta(s), salvou no navegador: ${r.salvou ? "sim" : "não"}.`);
+      for (const m of r.mascaras) {
+        testes.push(m.formatou
+          ? `Máscara ${m.nome}: "${m.cru}" virou "${m.saida}".`
+          : `Máscara ${m.nome} NÃO formatou ("${m.cru}" ficou "${m.saida}").`);
+        if (!m.formatou) problemas.push(`máscara ${m.nome} não formata`);
+      }
+      for (const e of r.erros) problemas.push(e);
+      if (!r.erros.length && !problemas.length) {
+        testes.push("Ações simuladas sem sucesso falso nem erro ao abrir.");
+      }
+    }
   } else if (ext === "js" || ext === "mjs") {
     try { new Function(conteudo); testes.push("JavaScript conferido, sem erro de sintaxe."); }
-    catch (e) { testes.push(`Erro de sintaxe no JavaScript: ${e.message}`); }
+    catch (e) { testes.push(`Erro de sintaxe no JavaScript: ${e.message}`); problemas.push("erro de sintaxe no JavaScript: " + e.message); }
   } else if (ext === "json") {
     try { JSON.parse(conteudo); testes.push("JSON válido."); }
-    catch (e) { testes.push(`JSON inválido: ${e.message}`); }
+    catch (e) { testes.push(`JSON inválido: ${e.message}`); problemas.push("JSON inválido: " + e.message); }
   }
-  return testes;
+  return { testes, problemas };
 }
 
 async function executarEscrita(args) {
@@ -978,7 +1112,8 @@ async function executarEscrita(args) {
   }
   const antes = fs.existsSync(absoluto) ? fs.readFileSync(absoluto, "utf8") : null;
   if (antes === conteudo) {
-    return { rel, absoluto, testes: testarArquivoGerado(rel, conteudo),
+    const conf = testarArquivoGerado(rel, conteudo);
+    return { rel, absoluto, testes: conf.testes, problemas: conf.problemas,
       texto: `O arquivo ${rel} já está exatamente assim; nada para mudar.` };
   }
   let backupInfo = "";
@@ -992,10 +1127,15 @@ async function executarEscrita(args) {
   }
   fs.mkdirSync(path.dirname(absoluto), { recursive: true });
   fs.writeFileSync(absoluto, conteudo, "utf8");
-  const testes = testarArquivoGerado(rel, conteudo);
-  return { rel, absoluto, testes,
+  const conf = testarArquivoGerado(rel, conteudo);
+  return { rel, absoluto, testes: conf.testes, problemas: conf.problemas,
     texto: `Arquivo ${rel} salvo.${backupInfo}` +
-      (testes.length ? ` Testes: ${testes.join(" ")}` : "") };
+      (conf.testes.length ? ` Testes do sistema: ${conf.testes.join(" ")}` : "") +
+      (conf.problemas.length
+        ? ` PROBLEMAS ACHADOS PELO SISTEMA: ${conf.problemas.join("; ")}. ` +
+          "Corrija agora reescrevendo o arquivo completo com escrever_arquivo, com função de verdade, " +
+          "antes de entregar o relatório. Nada de anunciar sucesso sem funcionar."
+        : " Sem problemas nos testes do sistema.") };
 }
 
 function infoArquivoGerado(r) {
@@ -1005,7 +1145,7 @@ function infoArquivoGerado(r) {
     nome: r.rel, ehHtml, caminho: r.absoluto,
     urlPrevia: `/api/projetos/arquivo?nome=${q}`,
     urlBaixar: `/api/projetos/arquivo?nome=${q}&baixar=1`,
-    testes: r.testes || [],
+    testes: r.testes || [], problemas: r.problemas || [],
   };
 }
 
@@ -1150,10 +1290,21 @@ function promptProgramacao() {
     "a conversa com saudação: se ele disser sim, aprovo, pode ou cria, continue a tarefa em andamento e execute. " +
     "Plano curto pode vir junto da execução, nunca no lugar dela. " +
     "Aprovação só no sensível: commit, push, abrir programa e backup passam pelo botão de aprovação; proponha e espere. " +
-    "Ao terminar, entregue relatório honesto em português: arquivo criado, o que foi testado, erros achados e corrigidos " +
-    "e o que não foi testado. Se o teste apontar erro de sintaxe, corrija o arquivo com escrever_arquivo antes de relatar. " +
+    "PROTÓTIPO NO PADRÃO DO MARCIO: HTML único funcional e offline, dados fictícios sinalizados como exemplos, " +
+    "estado salvo no navegador (localStorage), cálculo real a partir dos dados (sem dupla contagem: conta paga não " +
+    "conta de novo como lançamento), máscaras de dinheiro e data ao digitar (só números, pontuação automática, " +
+    "valores em formato brasileiro R$ 1.234,56), temas claro/escuro/automático com escolha salva, menu lateral no PC " +
+    "e barra inferior fixa no celular com telas separadas, design premium limpo e intuitivo (azul/ciano, respiro, " +
+    "botões grandes, poucos cliques, sem poluição), rodapé discreto \"Desenvolvido por MGM Soluções Digitais\" e " +
+    "tratamento de erro claro (valor vazio, zero, data inválida) sem travar a tela. " +
+    "PROIBIDO SUCESSO FALSO: nada de \"Implementar lógica\", TODO ou função vazia; nada de alerta de sucesso sem salvar " +
+    "de verdade; nada de valor fixo fingindo cálculo. Toda ação pedida funciona ou você declara o limite no relatório. " +
+    "O sistema executa seu JavaScript isolado ao salvar, simula os cliques, confere máscaras e procura casca: se ele " +
+    "apontar problemas, corrija reescrevendo o arquivo completo com escrever_arquivo antes de relatar, até passar. " +
+    "Ao terminar, entregue relatório honesto em português: arquivo criado, o que foi testado de verdade, erros achados " +
+    "e corrigidos e o que não foi testado. Nunca diga que está perfeito se não testou. " +
     "Nunca peça nem aceite senhas, tokens ou chaves; arquivos sensíveis são bloqueados pelo sistema. " +
-    "Você não roda comandos nem scripts livres; os testes básicos de sintaxe são feitos pelo sistema ao salvar. " +
+    "Você não roda comandos nem scripts livres; os testes do sistema (sintaxe, execução isolada, cliques simulados e máscaras) são feitos ao salvar. " +
     "Responda sempre em português brasileiro, sem misturar inglês. " +
     "Se não souber ou a ferramenta der erro, diga a verdade e sugira o próximo passo."
   );
@@ -1248,7 +1399,18 @@ function pedidoDeCriacao(texto) {
     .test(String(texto || ""));
 }
 function resultadoFinal(sessao, texto) {
-  return { tipo: "texto", texto, arquivos: sessao.arquivosGerados || [] };
+  const arquivos = sessao.arquivosGerados || [];
+  let final = texto;
+  if (arquivos.length) {
+    const linhas = arquivos.map((a) =>
+      `• ${a.nome}: ${(a.testes || []).join(" ")}` +
+      ((a.problemas || []).length
+        ? ` Problemas que restaram: ${a.problemas.join("; ")}.`
+        : " Sem problemas nos testes do sistema."));
+    final += "\n\nTestes do sistema (execução isolada ao salvar):\n" + linhas.join("\n") +
+      "\nNão testado pelo sistema: uso real no navegador, visual final e cálculo com os dados do Marcio.";
+  }
+  return { tipo: "texto", texto: final, arquivos };
 }
 
 // Roda o ciclo até: resposta final, pedido de aprovação ou limite de passos.
@@ -1333,6 +1495,17 @@ async function avancarProgramacao(sessao) {
             "Depois entregue o relatório em português brasileiro." });
           continue;
         }
+        const comProblemas = (sessao.arquivosGerados || []).filter((a) => (a.problemas || []).length);
+        if (comProblemas.length && (sessao.correcoesFuncao || 0) < 2) {
+          sessao.correcoesFuncao = (sessao.correcoesFuncao || 0) + 1;
+          sessao.mensagens.push({ role: "user", content:
+            "Os testes do sistema acharam problemas no arquivo salvo: " +
+            comProblemas.map((a) => `${a.nome}: ${a.problemas.join("; ")}`).join(" | ") +
+            ". Corrija agora reescrevendo o arquivo completo com escrever_arquivo, com função de verdade " +
+            "(nada de casca, alerta de sucesso sem salvar nem valor fixo fingindo cálculo). " +
+            "Só depois entregue o relatório honesto em português brasileiro." });
+          continue;
+        }
         if (pareceIngles(texto) && (sessao.correcoesIdioma || 0) < 1) {
           sessao.correcoesIdioma = (sessao.correcoesIdioma || 0) + 1;
           sessao.mensagens.push({ role: "user", content:
@@ -1415,6 +1588,7 @@ async function rotaProgramacao(req, res) {
     sessaoProg.arquivosGerados = [];
     sessaoProg.correcoesExecucao = 0;
     sessaoProg.correcoesIdioma = 0;
+    sessaoProg.correcoesFuncao = 0;
     sessaoProg.cancelado = false;
     sessaoProg.controle = new AbortController();
     if (!ehConfirmacao(pedido)) sessaoProg.pedidoAtual = pedido;
