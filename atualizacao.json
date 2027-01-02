@@ -1,10 +1,10 @@
 {
-  "versao": "0.4.15",
+  "versao": "0.4.16",
   "notas": [
-    "Atualização agora avisa visualmente: selo no menu Configurações e cartão no topo com as novidades e o botão Atualizar, igual ao Bola no Chão.",
-    "Quando está tudo em dia, aparece o selo verde e o aviso “✓ Tudo atualizado” com a versão; a tela de Atualizações mostra tela, rodando e disco sempre batendo, e depois de atualizar a tela se recarrega sozinha."
+    "Programação: casca não passa mais. O Moaric agora barra botão morto, valor fixo fingindo cálculo e conta que não fecha, e devolve para corrigir antes de entregar.",
+    "Protótipo financeiro precisa funcionar de verdade: cadastrar, pagar, editar e excluir recalculando e salvando, máscaras, validação, exemplos apagáveis e rodapé MGM Soluções Digitais."
   ],
-  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.15.zip",
-  "sha256": "70ddd48e52623bdfea86e49c72bab1302299df6cc026549c17ea5c80d6c35395",
+  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.16.zip",
+  "sha256": "c286a277a69f46c1f59f4b3d00037569574b77e2a812708ad6a10181ca7f33a7",
   "tamanho": 593851
 }

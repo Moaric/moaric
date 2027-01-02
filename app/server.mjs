@@ -1,4 +1,4 @@
-// Moaric — agente de IA pessoal do Marcio, app v0.4.15 (publicação automática pelo GitHub)
+// Moaric — agente de IA pessoal do Marcio, app v0.4.16 (publicação automática pelo GitHub)
 // Servidor local em Node puro, sem dependencias. Escuta somente em 127.0.0.1.
 // Rede: Ollama/ComfyUI locais; internet só na aba Pesquisar, quando ele pede.
 
@@ -13,7 +13,7 @@ import vm from "node:vm";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORTA = Number(process.env.AGENTE_PORTA || 3210);
-const VERSAO = "0.4.15";
+const VERSAO = "0.4.16";
 const OLLAMA_URL = (process.env.AGENTE_OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
 const MODELO = process.env.AGENTE_MODELO || "qwen3:14b";
 const DADOS_PATH = process.env.AGENTE_DADOS || path.join(__dirname, "dados.json");
@@ -954,6 +954,12 @@ if (ATUALIZACAO_URL) {
 // simula os cliques declarados no HTML, confere máscaras e procura casca:
 // "Implementar lógica", alerta de sucesso sem salvar e valor fixo fingindo
 // cálculo viram problema que volta ao modelo para corrigir antes do relatório.
+// v0.4.16 — a casca de 02/01/2027 trocou o alerta falso por botão morto e
+// valor fixo e passou: agora o sistema também barra botão sem ação, valor
+// financeiro fixo (inclusive com ponto de milhar), conta que não fecha,
+// rodapé sem MGM, tema automático falso, barra inferior vazando no PC,
+// menu sobrepondo o conteúdo e protótipo financeiro sem cadastrar/pagar/
+// editar/excluir, máscara, validação, dados salvos ou exemplos apagáveis.
 function elementoFalso(registro, id) {
   const el = {
     id: id || "", value: "", textContent: "", innerHTML: "", checked: false,
@@ -1053,6 +1059,40 @@ function executarPrototipoIsolado(scripts, html) {
   }
   return registro;
 }
+// "R$ 1.234,56" / "1.000,00" -> 1234.56 / 1000 (formato brasileiro).
+function numeroBR(texto) {
+  const m = String(texto || "").match(/-?\d{1,3}(?:\.\d{3})*,\d{2}|-?\d+,\d{2}|-?\d+\.\d{2}/);
+  if (!m) return null;
+  const bruto = m[0];
+  const normal = /,\d{2}$/.test(bruto)
+    ? bruto.replace(/\./g, "").replace(",", ".")
+    : bruto;
+  const n = Number(normal);
+  return Number.isFinite(n) ? n : null;
+}
+function fmtBR(n) {
+  return "R$ " + n.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+}
+// CSS sem os blocos @media (para saber o que vale no PC).
+function cssSemMedia(css) {
+  let saida = "";
+  let i = 0;
+  while (i < css.length) {
+    const inicio = css.indexOf("@media", i);
+    if (inicio === -1) { saida += css.slice(i); break; }
+    saida += css.slice(i, inicio);
+    const abre = css.indexOf("{", inicio);
+    if (abre === -1) break;
+    let nivel = 0;
+    let j = abre;
+    for (; j < css.length; j++) {
+      if (css[j] === "{") nivel++;
+      else if (css[j] === "}" && --nivel === 0) { j++; break; }
+    }
+    i = j;
+  }
+  return saida;
+}
 function testarArquivoGerado(rel, conteudo) {
   const testes = [];
   const problemas = [];
@@ -1078,9 +1118,144 @@ function testarArquivoGerado(rel, conteudo) {
     if (temFormulario && scripts.length && !/localStorage/.test(conteudo)) {
       problemas.push("tem formulário/botões mas não salva no navegador (sem localStorage)");
     }
-    if (/\b(sobra|total|meta|saldo)\b/i.test(conteudo) && /R\$\s*\d{3,}/.test(conteudo) &&
-        !/[+\-*/]/.test(scripts.join(" "))) {
-      problemas.push("valor em R$ fixo na tela sem cálculo no JavaScript (número fingindo conta)");
+    const js = scripts.join("\n");
+    const css = [...conteudo.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
+    const htmlSemScript = conteudo.replace(/<script[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[\s\S]*?<\/style>/gi, " ");
+    // Cálculo de verdade: aritmética/reduce sobre valores, não só "+" de texto.
+    const temCalculo = /\.reduce\s*\(/.test(js) ||
+      /\b(sobra|saldo|total|salario|salário|valor|meta)\w*\s*[-+*/]=?/i.test(js) ||
+      /[-+*/]\s*\w*(valor|salario|salário|conta|gasto|entrada|saida|saída)/i.test(js) ||
+      /\b(calcular|recalcular|atualizarSobra|atualizarTotais|somar)\w*\s*\(/i.test(js);
+    // Valor financeiro fixo: "R$ 1.234,56" também conta (ponto de milhar).
+    const rotuloFinanceiro = /\b(sobra|saldo|total|meta)\b[^<]{0,40}R\$\s*[\d.]+,\d{2}/i.test(htmlSemScript);
+    if (rotuloFinanceiro && !temCalculo) {
+      problemas.push("valor financeiro fixo na tela sem cálculo no JavaScript (sobra/total/meta escrito à mão, fingindo conta)");
+    }
+    // Conta que não fecha: salário − outros valores exibidos ≠ sobra exibida.
+    if (!temCalculo) {
+      const mSalario = htmlSemScript.match(/sal[aá]rio[^<]{0,40}?(R\$\s*[\d.]+,\d{2})/i);
+      const mSobra = htmlSemScript.match(/sobra[^<]{0,40}?(R\$\s*[\d.]+,\d{2})/i);
+      if (mSalario && mSobra) {
+        const salario = numeroBR(mSalario[1]);
+        const sobra = numeroBR(mSobra[1]);
+        const outros = [];
+        for (const linha of htmlSemScript.split(/<[^>]+>/)) {
+          if (/sal[aá]rio|sobra|meta/i.test(linha)) continue;
+          for (const m of linha.matchAll(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})/g)) {
+            const n = numeroBR(m[1]);
+            if (n !== null && n > 0) outros.push(n);
+          }
+        }
+        // Valores em campos (value="1.000,00") também entram na conta.
+        for (const m of conteudo.matchAll(/value\s*=\s*"(\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\d{2})"/gi)) {
+          const n = numeroBR(m[1]);
+          if (n !== null && n > 0 && !outros.includes(n)) outros.push(n);
+        }
+        if (salario !== null && sobra !== null && outros.length) {
+          const esperado = salario - outros.reduce((a, b) => a + b, 0);
+          if (Math.abs(esperado - sobra) > 0.01) {
+            problemas.push(`conta não fecha: salário ${fmtBR(salario)} menos os valores exibidos ` +
+              `(${outros.map(fmtBR).join(" + ")}) daria ${fmtBR(esperado)}, mas a sobra exibida é ${fmtBR(sobra)}`);
+          }
+        }
+      }
+    }
+    // Botão morto: sem onclick, sem id/classe citados no JavaScript e sem
+    // envio de formulário tratado. Todo botão precisa de ação de verdade.
+    const botoes = [...conteudo.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/gi)];
+    const mortos = [];
+    for (const [, attrs, rotuloBruto] of botoes) {
+      const rotulo = rotuloBruto.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() || "(sem texto)";
+      if (/\bonclick\s*=/i.test(attrs)) continue;
+      const id = (attrs.match(/\bid\s*=\s*["']([^"']+)["']/i) || [])[1];
+      if (id && js.includes(id)) continue;
+      const classes = ((attrs.match(/\bclass\s*=\s*["']([^"']+)["']/i) || [])[1] || "").split(/\s+/).filter(Boolean);
+      if (classes.some((c) => js.includes(c))) continue;
+      const dados = [...attrs.matchAll(/\b(data-[\w-]+)\s*=/gi)].map((m) => m[1]);
+      if (dados.some((d) => js.includes(d) || js.includes(d.replace(/^data-/, "")))) continue;
+      if (/type\s*=\s*["']submit["']/i.test(attrs) &&
+          (/onsubmit\s*=/i.test(conteudo) || /addEventListener\s*\(\s*["']submit["']/.test(js))) continue;
+      if (/querySelectorAll\s*\(\s*["'][^"']*button/i.test(js) ||
+          /getElementsByTagName\s*\(\s*["']button["']/.test(js)) continue;
+      mortos.push(rotulo);
+    }
+    if (mortos.length) {
+      const resumo = [...new Set(mortos)].slice(0, 6).join(", ");
+      problemas.push(`${mortos.length} botão(ões) morto(s), sem nenhuma ação ao clicar: ${resumo}`);
+    } else if (botoes.length) {
+      testes.push(`Botões conferidos: ${botoes.length}, todos com ação.`);
+    }
+    // Rodapé de quem desenvolveu: MGM Soluções Digitais, sem trocar o nome.
+    if (temFormulario && !/MGM\s+Soluções\s+Digitais/i.test(conteudo)) {
+      problemas.push(/desenvolvido por/i.test(conteudo)
+        ? "rodapé sem MGM Soluções Digitais (o \"Desenvolvido por\" está com outro nome)"
+        : "sem rodapé \"Desenvolvido por MGM Soluções Digitais\"");
+    }
+    // Tema automático de verdade consulta o sistema (matchMedia).
+    if (/autom[aá]tico/i.test(htmlSemScript) && /tema/i.test(htmlSemScript) &&
+        !/matchMedia\s*\(\s*["'][^"']*prefers-color-scheme/i.test(js)) {
+      problemas.push("tema automático falso: não consulta o sistema (sem matchMedia prefers-color-scheme)");
+    }
+    // Barra inferior é só do celular: fora do @media ela nasce escondida.
+    const cssPc = cssSemMedia(css.replace(/\/\*[\s\S]*?\*\//g, " "));
+    for (const m of cssPc.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const seletor = m[1].trim();
+      if (!/(barra|nav|menu)[\w-]*(inferior|baixo|bottom|mobile|celular)|(inferior|bottom)[\w-]*(barra|nav|menu)/i.test(seletor)) continue;
+      if (/display\s*:\s*(flex|block|grid)/i.test(m[2]) && !/display\s*:\s*none/i.test(m[2])) {
+        problemas.push(`barra inferior visível também no PC (${seletor} nasce exibida fora do @media; no PC ela fica escondida)`);
+        break;
+      }
+    }
+    // Menu lateral não pode sobrepor o conteúdo (largura + respiro).
+    if (!/box-sizing\s*:\s*border-box/i.test(css)) {
+      const regra = (nome) => {
+        const m = cssPc.match(new RegExp("\\." + nome + "\\s*\\{([^{}]*)\\}", "i"));
+        return m ? m[1] : "";
+      };
+      const px = (texto, prop) => {
+        const m = texto.match(new RegExp(prop + "\\s*:\\s*(\\d+)px", "i"));
+        return m ? Number(m[1]) : null;
+      };
+      const menu = regra("menu") || regra("menu-lateral") || regra("sidebar");
+      const conteudoCss = regra("conteudo") || regra("conteúdo") || regra("principal") || regra("main");
+      const largura = px(menu, "width");
+      const respiro = px(menu, "padding");
+      const margem = px(conteudoCss, "margin-left");
+      if (largura && respiro && margem !== null && margem < largura + 2 * respiro) {
+        problemas.push(`menu lateral sobrepõe o conteúdo (menu de ${largura}px + respiro de ${respiro}px, conteúdo deslocado só ${margem}px; use box-sizing: border-box ou ajuste a margem)`);
+      }
+    }
+    // Protótipo financeiro: ações, máscara, validação, dados e exemplos.
+    const financeiro = /\b(sobra|contas fixas|lançamentos|lancamentos|salário|salario)\b/i.test(htmlSemScript);
+    if (financeiro && temFormulario) {
+      const acoes = [
+        ["cadastrar/adicionar", /\b(cadastrar|adicionar|novo|nova|lançar|lancar)\b/i],
+        ["pagar", /\bpagar\b/i],
+        ["editar", /\beditar\b/i],
+        ["excluir", /\b(excluir|apagar|remover)\b/i],
+      ];
+      // Botão pode nascer no JavaScript (lista dinâmica): vale HTML ou script.
+      const semAcao = acoes.filter(([, re]) => !re.test(conteudo)).map(([nome]) => nome);
+      if (semAcao.length) {
+        problemas.push(`protótipo financeiro sem ação de ${semAcao.join(", ")} (botão e função de verdade, não só texto)`);
+      }
+      if (!/m[aá]scara|format\w*(dinheiro|valor|moeda|data)|addEventListener\s*\(\s*["']input["']/i.test(js)) {
+        problemas.push("sem máscara de dinheiro/data ao digitar (só números, pontuação automática em formato brasileiro)");
+      }
+      if (!/isNaN|Number\.isFinite|<=\s*0|obrigat[óo]rio|inv[aá]lid|preencha|informe/i.test(js)) {
+        problemas.push("sem validação de erro (valor vazio, zero, data inválida e campo obrigatório precisam de aviso claro)");
+      }
+      const chaves = [...js.matchAll(/localStorage\.setItem\s*\(\s*["'`]([^"'`]+)["'`]/g)].map((m) => m[1]);
+      if (!chaves.length || chaves.every((c) => /tema|config|apar/i.test(c))) {
+        problemas.push("dados do protótipo não são salvos no navegador (localStorage só guarda tema/configuração)");
+      }
+      if (!/exemplo/i.test(htmlSemScript)) {
+        problemas.push("dados fictícios não sinalizados como exemplos");
+      }
+      if (!/apagar exemplos/i.test(htmlSemScript) || !/restaurar exemplos/i.test(htmlSemScript)) {
+        problemas.push("sem botão \"Apagar exemplos e começar do zero\" e/ou \"Restaurar exemplos\" funcionando");
+      }
     }
     if (scripts.length && !erroJs) {
       const r = executarPrototipoIsolado(scripts, conteudo);
@@ -1302,9 +1477,21 @@ function promptProgramacao() {
     "e barra inferior fixa no celular com telas separadas, design premium limpo e intuitivo (azul/ciano, respiro, " +
     "botões grandes, poucos cliques, sem poluição), rodapé discreto \"Desenvolvido por MGM Soluções Digitais\" e " +
     "tratamento de erro claro (valor vazio, zero, data inválida) sem travar a tela. " +
-    "PROIBIDO SUCESSO FALSO: nada de \"Implementar lógica\", TODO ou função vazia; nada de alerta de sucesso sem salvar " +
-    "de verdade; nada de valor fixo fingindo cálculo. Toda ação pedida funciona ou você declara o limite no relatório. " +
-    "O sistema executa seu JavaScript isolado ao salvar, simula os cliques, confere máscaras e procura casca: se ele " +
+    "AÇÕES FINANCEIRAS EXECUTÁVEIS (quando o protótipo for de gastos/contas): cadastrar, pagar com valor ajustável, " +
+    "editar e excluir com confirmação funcionam de verdade, mudando a lista, recalculando e salvando; salário separado, " +
+    "contas fixas com vencimento e total a pagar, lançamentos de entrada/saída com categoria e forma de pagamento, " +
+    "troca de mês, meta sobre a sobra e sobra recalculada dos dados sem dupla contagem (conta paga não conta de novo " +
+    "como lançamento). Máscaras de dinheiro e data formatam ao digitar; validação avisa valor vazio, zero, data inválida " +
+    "e campo obrigatório sem travar a tela. Dados salvos no navegador (não só o tema), exemplos fictícios sinalizados " +
+    "como exemplos, com \"Apagar exemplos e começar do zero\" e \"Restaurar exemplos\" funcionando. Tema automático de " +
+    "verdade consulta o sistema com matchMedia (prefers-color-scheme) e o escuro vale para a tela inteira, não só o fundo. " +
+    "Barra inferior só no celular (escondida no PC, aparece no @media) e menu lateral sem sobrepor o conteúdo " +
+    "(box-sizing: border-box). Rodapé exatamente \"Desenvolvido por MGM Soluções Digitais\", nunca outro nome. " +
+    "PROIBIDO SUCESSO FALSO E CASCA: nada de \"Implementar lógica\", TODO ou função vazia; nada de alerta de sucesso sem " +
+    "salvar de verdade; nada de botão morto (todo botão tem ação ao clicar); nada de valor fixo fingindo cálculo nem " +
+    "número que não fecha a conta. Toda ação pedida funciona ou você declara o limite no relatório. " +
+    "O sistema executa seu JavaScript isolado ao salvar, simula os cliques, confere máscaras e procura casca, botão " +
+    "morto, valor fixo, conta que não fecha, rodapé sem MGM, tema automático falso e barra vazando no PC: se ele " +
     "apontar problemas, corrija reescrevendo o arquivo completo com escrever_arquivo antes de relatar, até passar. " +
     "Ao terminar, entregue relatório honesto em português: arquivo criado, o que foi testado de verdade, erros achados " +
     "e corrigidos e o que não foi testado. Nunca diga que está perfeito se não testou. " +
@@ -1507,7 +1694,8 @@ async function avancarProgramacao(sessao) {
             "Os testes do sistema acharam problemas no arquivo salvo: " +
             comProblemas.map((a) => `${a.nome}: ${a.problemas.join("; ")}`).join(" | ") +
             ". Corrija agora reescrevendo o arquivo completo com escrever_arquivo, com função de verdade " +
-            "(nada de casca, alerta de sucesso sem salvar nem valor fixo fingindo cálculo). " +
+            "(nada de casca, alerta de sucesso sem salvar, botão morto, valor fixo fingindo cálculo " +
+            "nem conta que não fecha; ações de verdade, recalculando e salvando). " +
             "Só depois entregue o relatório honesto em português brasileiro." });
           continue;
         }
