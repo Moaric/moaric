@@ -1,4 +1,4 @@
-// Moaric — agente de IA pessoal do Marcio, app v0.4.14 (publicação automática pelo GitHub)
+// Moaric — agente de IA pessoal do Marcio, app v0.4.15 (publicação automática pelo GitHub)
 // Servidor local em Node puro, sem dependencias. Escuta somente em 127.0.0.1.
 // Rede: Ollama/ComfyUI locais; internet só na aba Pesquisar, quando ele pede.
 
@@ -13,7 +13,7 @@ import vm from "node:vm";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORTA = Number(process.env.AGENTE_PORTA || 3210);
-const VERSAO = "0.4.14";
+const VERSAO = "0.4.15";
 const OLLAMA_URL = (process.env.AGENTE_OLLAMA_URL || "http://127.0.0.1:11434").replace(/\/$/, "");
 const MODELO = process.env.AGENTE_MODELO || "qwen3:14b";
 const DADOS_PATH = process.env.AGENTE_DADOS || path.join(__dirname, "dados.json");
@@ -724,7 +724,11 @@ async function otaConferir() {
     const pacoteUrl = otaUrlSegura(String(m.pacoteUrl || m.url || m.downloadUrl || ""), url);
     const sha256 = String(m.sha256 || "").toLowerCase();
     const tamanho = Number(m.tamanho || 0);
-    if (compararVersoes(versao, VERSAO) > 0) {
+    // v0.4.15: compara com a maior entre a versão rodando e a já gravada em
+    // disco, para nunca anunciar como nova uma versão que já foi aplicada e
+    // só espera o reinício (divergência vista no print de 02/01/2027).
+    const versaoBase = compararVersoes(lerVersaoDisco(), VERSAO) > 0 ? lerVersaoDisco() : VERSAO;
+    if (compararVersoes(versao, versaoBase) > 0) {
       if (!pacoteUrl) throw new Error("O manifesto não traz um endereço seguro do pacote.");
       if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error("O manifesto não traz a conferência de integridade (SHA-256).");
       if (!(tamanho > 0) || tamanho > 50 * 1024 * 1024) throw new Error("O manifesto traz um tamanho de pacote inválido.");
@@ -745,6 +749,7 @@ function otaPublico() {
     configurado: !!ATUALIZACAO_URL,
     automatica: atualizacaoAutomatica,
     versaoAtual: VERSAO,
+    versaoDisco: lerVersaoDisco(),
     disponivel: otaDisponivel ? { versao: otaDisponivel.versao, notas: otaDisponivel.notas,
       tamanhoKb: Math.max(1, Math.round(otaDisponivel.tamanho / 1024)) } : null,
     ultimaConferencia: otaUltimaConferencia,

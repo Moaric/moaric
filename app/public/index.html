@@ -20,8 +20,8 @@
   raiz.dataset.temaResolvido=escuro?"dark":"light";
 }catch(e){document.documentElement.dataset.paleta="moaric-azul";document.documentElement.dataset.temaResolvido="dark";}})();
 </script>
-<link rel="stylesheet" href="style.css?v=0.4.14">
-<link rel="icon" href="moaric.ico?v=0.4.14">
+<link rel="stylesheet" href="style.css?v=0.4.15">
+<link rel="icon" href="moaric.ico?v=0.4.15">
 </head>
 <body>
 <header class="topo">
@@ -44,10 +44,15 @@
   <button type="button" id="btn-reiniciar-agora" class="btn-reiniciar">Reiniciar agora</button>
 </div>
 
-<div id="aviso-ota" class="aviso-atualizacao" hidden role="status">
-  <span id="aviso-ota-texto">Atualização disponível.</span>
-  <button type="button" id="btn-ota-atualizar" class="btn-reiniciar">Atualizar agora</button>
-  <button type="button" id="btn-ota-depois" class="btn-discreto">Depois</button>
+<div id="aviso-ota" class="aviso-atualizacao aviso-ota-cartao" hidden role="status">
+  <div class="aviso-ota-corpo">
+    <strong id="aviso-ota-texto">Atualização disponível.</strong>
+    <ul id="aviso-ota-notas" class="aviso-ota-notas" hidden></ul>
+  </div>
+  <div class="aviso-ota-acoes">
+    <button type="button" id="btn-ota-atualizar" class="btn-reiniciar">Atualizar agora</button>
+    <button type="button" id="btn-ota-depois" class="btn-discreto">Depois</button>
+  </div>
 </div>
 
 <div id="aviso-live" class="aviso-live" hidden>
@@ -62,7 +67,7 @@
   <button class="aba" data-aba="pesquisar" role="tab">Pesquisar</button>
   <button class="aba" data-aba="tarefas" role="tab">Tarefas</button>
   <button class="aba" data-aba="aprovacoes" role="tab">Aprovações <span id="badge-aprovacoes" class="badge" hidden></span></button>
-  <button class="aba" data-aba="configuracoes" role="tab"><svg class="aba-icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Configurações</button>
+  <button class="aba" data-aba="configuracoes" role="tab"><svg class="aba-icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Configurações <span id="badge-atualizacao" class="badge badge-atualizacao" hidden title="Atualização disponível">1</span><span id="selo-atualizado" class="selo-atualizado" hidden title="Tudo atualizado">✓</span></button>
 </nav>
 
 <main>
@@ -326,7 +331,7 @@
         <button type="button" class="cfg-nav-item" data-cfg-secao="privacidade" aria-pressed="false">Privacidade e memória</button>
         <button type="button" class="cfg-nav-item" data-cfg-secao="permissoes" aria-pressed="false">Permissões e aprovações</button>
         <button type="button" class="cfg-nav-item" data-cfg-secao="armazenamento" aria-pressed="false">Armazenamento e backup</button>
-        <button type="button" class="cfg-nav-item" data-cfg-secao="atualizacoes" aria-pressed="false">Atualizações</button>
+        <button type="button" class="cfg-nav-item" data-cfg-secao="atualizacoes" aria-pressed="false">Atualizações <span id="badge-cfg-atualizacao" class="badge badge-atualizacao" hidden title="Atualização disponível">1</span><span id="selo-cfg-atualizado" class="selo-atualizado" hidden title="Tudo atualizado">✓</span></button>
         <button type="button" class="cfg-nav-item" data-cfg-secao="sobre" aria-pressed="false">Sobre</button>
       </nav>
       <div class="cfg-conteudo">
@@ -414,6 +419,7 @@
 
         <section class="cfg-secao" id="cfg-atualizacoes" aria-labelledby="cfg-atualizacoes-titulo" hidden>
           <h3 id="cfg-atualizacoes-titulo">Atualizações</h3>
+          <p id="cfg-atualizacao-pilula" class="cfg-pilula-atualizacao" role="status">Conferindo se há atualização…</p>
           <dl class="cfg-dados">
             <div><dt>Versão da tela</dt><dd id="cfg-versao-tela">…</dd></div>
             <div><dt>Versão rodando</dt><dd id="cfg-versao-servidor">…</dd></div>
@@ -551,6 +557,6 @@
   </div>
 </div>
 
-<script src="app.js?v=0.4.14"></script>
+<script src="app.js?v=0.4.15"></script>
 </body>
 </html>

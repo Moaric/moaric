@@ -1,6 +1,15 @@
-# Moaric — app v0.4.14 (publicação automática pelo GitHub)
+# Moaric — app v0.4.15 (publicação automática pelo GitHub)
 
 **Ele ajuda. Você aprova.**
+
+Nesta versão, atualização ganha **notificação visual** no padrão do
+Bola no Chão: selo no menu Configurações e em Atualizações quando há
+versão nova, cartão no topo com as novidades em tópicos e botão
+**Atualizar agora**; quando está tudo em dia, selo verde e aviso
+**“✓ Tudo atualizado”** com a versão. A tela de Atualizações busca os
+dados frescos (tela, rodando e disco sempre coerentes) e, depois de
+atualizar, a tela se recarrega sozinha quando ele não está digitando
+nem gerando nada.
 
 Nesta versão, o Criar ganha **Melhorar descrição** (o cérebro local
 traduz e detalha; o prompt final aparece editável para aprovar antes

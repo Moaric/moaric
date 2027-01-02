@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (s) => document.querySelector(s);
-const VERSAO_TELA = "0.4.14";
+const VERSAO_TELA = "0.4.15";
 
 // Erro nunca aparece cru: rota que o servidor antigo não conhece (tela nova,
 // motor antigo) vira orientação clara + aviso de atualização.
@@ -1689,7 +1689,14 @@ document.querySelector("#btn-encerrar")?.addEventListener("click", async () => {
 });
 
 // ---------- atualização segura (v0.4.1): nunca tela nova com motor antigo ----------
+// v0.4.15 — notificação visual no padrão Bola no Chão (regra de 02/01/2027):
+// selo no menu quando há versão nova, cartão com novidades e botão Atualizar,
+// selo verde "tudo atualizado" quando está em dia, e tela/rodando/disco sempre
+// coerentes. Depois de atualizar por baixo, a tela se recarrega sozinha
+// (se ele estiver digitando ou gerando, espera e mostra o botão).
 let versaoServidor = null;
+let otaConferido = false;
+let recarregarTimer = null;
 function compararVersoesTela(a, b) {
   const pa = String(a).split(".").map((n) => parseInt(n, 10) || 0);
   const pb = String(b).split(".").map((n) => parseInt(n, 10) || 0);
@@ -1702,6 +1709,74 @@ function mostrarAvisoAtualizacao() {
   const aviso = $("#aviso-atualizacao");
   if (aviso) aviso.hidden = false;
 }
+// estadoVisual: "nova" (selo laranja 1), "ok" (selo verde ✓) ou "neutro".
+function mostrarSeloAtualizacao(estadoVisual, versao) {
+  for (const [badgeSel, seloSel] of [["#badge-atualizacao", "#selo-atualizado"],
+                                     ["#badge-cfg-atualizacao", "#selo-cfg-atualizado"]]) {
+    const badge = $(badgeSel), selo = $(seloSel);
+    if (badge) {
+      badge.hidden = estadoVisual !== "nova";
+      if (versao) badge.title = "Atualização disponível: v" + versao;
+    }
+    if (selo) {
+      selo.hidden = estadoVisual !== "ok";
+      if (versao) selo.title = "Tudo atualizado — v" + versao;
+    }
+  }
+}
+function mostrarPilulaAtualizacao(classe, texto) {
+  const pilula = $("#cfg-atualizacao-pilula");
+  if (!pilula) return;
+  pilula.className = "cfg-pilula-atualizacao" + (classe ? " " + classe : "");
+  pilula.textContent = texto;
+}
+function telaOcupadaParaRecarregar() {
+  if (gerando) return true;
+  return [...document.querySelectorAll("textarea, input[type='text'], input[type='search']")]
+    .some((el) => el.value && el.value.trim());
+}
+// Tabela de Atualizações sempre com dados frescos e coerentes entre si.
+function sincronizarVersoesNaTela(rodando, disco) {
+  if (rodando) estado.versao = rodando;
+  if (disco) estado.versaoDisco = disco;
+  const por = (id, valor) => { const el = $(id); if (el && valor) el.textContent = valor; };
+  por("#cfg-versao-tela", "v" + VERSAO_TELA);
+  por("#cfg-versao-servidor", estado.versao ? "v" + estado.versao : "");
+  por("#cfg-versao-disco", estado.versaoDisco ? "v" + estado.versaoDisco : "");
+  por("#cfg-sobre-versao", "v" + (estado.versao || VERSAO_TELA));
+  const estadoEl = $("#cfg-atualizacao-estado");
+  if (estadoEl) {
+    if (estado.versaoDisco && compararVersoesTela(estado.versaoDisco, estado.versao || VERSAO_TELA) > 0) {
+      estadoEl.textContent = "Atualização pronta — aplica sozinha quando ficar livre, ou pelo Reiniciar agora no topo.";
+    } else if (estado.versao && compararVersoesTela(estado.versao, VERSAO_TELA) > 0) {
+      estadoEl.textContent = "Atualizou para a v" + estado.versao + " — recarregando a tela para acompanhar.";
+    } else if (estado.versao && compararVersoesTela(estado.versao, VERSAO_TELA) < 0) {
+      estadoEl.textContent = "A tela é mais nova que o motor rodando — reinicie o Moaric para aplicar.";
+    } else {
+      estadoEl.textContent = "Tudo atualizado.";
+    }
+  }
+}
+function agendarRecarregarTela(versaoNova) {
+  const aviso = $("#aviso-atualizacao");
+  const texto = $("#aviso-atualizacao-texto");
+  const btn = $("#btn-reiniciar-agora");
+  if (aviso) aviso.hidden = false;
+  if (telaOcupadaParaRecarregar()) {
+    if (texto) texto.textContent = "O Moaric atualizou para a v" + versaoNova +
+      ". Termine o que está escrevendo e toque em Atualizar tela — nada se perde.";
+    if (btn) { btn.hidden = false; btn.disabled = false; btn.textContent = "Atualizar tela"; btn.dataset.acao = "recarregar"; }
+    return;
+  }
+  if (texto) texto.textContent = "O Moaric atualizou para a v" + versaoNova + " — recarregando a tela sozinho…";
+  if (btn) btn.hidden = true;
+  if (recarregarTimer) return;
+  recarregarTimer = setTimeout(() => {
+    recarregarTimer = null;
+    if (telaOcupadaParaRecarregar()) { agendarRecarregarTela(versaoNova); return; }
+    location.reload();
+  }, 1800);
+}
 async function conferirVersao() {
   try {
     const r = await fetch("/api/saude", { cache: "no-store" });
@@ -1712,18 +1787,25 @@ async function conferirVersao() {
     const texto = $("#aviso-atualizacao-texto");
     const btn = $("#btn-reiniciar-agora");
     if (!aviso || !versaoServidor) return;
-    if (compararVersoesTela(versaoServidor, VERSAO_TELA) < 0 || j.atualizacaoPendente) {
+    sincronizarVersoesNaTela(j.versao, j.versaoDisco);
+    if (compararVersoesTela(versaoServidor, VERSAO_TELA) > 0) {
+      // Atualizou por baixo (automático): a tela acompanha sozinha.
+      mostrarSeloAtualizacao("ok", versaoServidor);
+      agendarRecarregarTela(versaoServidor);
+    } else if (compararVersoesTela(versaoServidor, VERSAO_TELA) < 0 || j.atualizacaoPendente) {
       if (texto) texto.textContent = j.ocupado
         ? "Atualização pronta — ela se aplica sozinha quando o Moaric ficar livre, ou reinicie agora."
         : "Atualização pronta — reinicie o Moaric para aplicar. Seus dados ficam salvos.";
-      if (btn) { btn.textContent = "Reiniciar agora"; btn.dataset.acao = "reiniciar"; }
+      if (btn) { btn.hidden = false; btn.disabled = false; btn.textContent = "Reiniciar agora"; btn.dataset.acao = "reiniciar"; }
       aviso.hidden = false;
-    } else if (compararVersoesTela(versaoServidor, VERSAO_TELA) > 0) {
-      if (texto) texto.textContent = "O Moaric já atualizou — recarregue a tela para ver a versão nova.";
-      if (btn) { btn.textContent = "Atualizar tela"; btn.dataset.acao = "recarregar"; }
-      aviso.hidden = false;
+      mostrarSeloAtualizacao("nova", j.versaoDisco || VERSAO_TELA);
     } else {
       aviso.hidden = true;
+      if (btn) btn.hidden = false;
+      // Selo verde só depois de conferir o canal (senão é chute).
+      if (otaConferido && !otaInfo?.disponivel && !otaInfo?.erro) {
+        mostrarSeloAtualizacao("ok", versaoServidor);
+      }
     }
   } catch { /* servidor reiniciando; a próxima conferência resolve */ }
 }
@@ -2018,23 +2100,25 @@ function cfgMontarPaletas() {
   grade.addEventListener("mouseleave", restaurar);
   grade.addEventListener("focusout", (e) => { if (!grade.contains(e.relatedTarget)) restaurar(); });
 }
-function preencherConfiguracoes() {
+async function preencherConfiguracoes(buscarFresco = true) {
   const cfg = estado.configuracoes || {};
   const por = (id, valor) => { const el = $(id); if (el && valor) el.textContent = valor; };
   por("#cfg-pasta-app", cfg.pastaApp);
   por("#cfg-pasta-projetos", cfg.pastaProjetos);
   por("#cfg-pasta-imagens", cfg.pastaImagens);
   por("#cfg-pasta-backups", cfg.pastaBackups);
-  por("#cfg-versao-tela", "v" + VERSAO_TELA);
-  por("#cfg-sobre-versao", "v" + (estado.versao || VERSAO_TELA));
-  por("#cfg-versao-servidor", estado.versao ? "v" + estado.versao : "");
-  por("#cfg-versao-disco", estado.versaoDisco ? "v" + estado.versaoDisco : "");
-  const estadoEl = $("#cfg-atualizacao-estado");
-  if (estadoEl) {
-    estadoEl.textContent = estado.versaoDisco && compararVersoesTela(estado.versaoDisco, estado.versao || VERSAO_TELA) > 0
-      ? "Atualização pronta — aplica sozinha quando ficar livre, ou pelo Reiniciar agora no topo."
-      : "Tudo atualizado.";
-  }
+  sincronizarVersoesNaTela(estado.versao, estado.versaoDisco);
+  if (!buscarFresco) return;
+  // v0.4.15: nunca mostrar a tabela com dado velho do carregamento da página
+  // (print de 02/01/2027: tabela v0.4.13 com texto dizendo v0.4.14).
+  try {
+    const r = await fetch("/api/saude", { cache: "no-store" });
+    if (r.ok) {
+      const j = await r.json().catch(() => ({}));
+      sincronizarVersoesNaTela(j.versao, j.versaoDisco);
+      if (j.versao && compararVersoesTela(j.versao, VERSAO_TELA) > 0) agendarRecarregarTela(j.versao);
+    }
+  } catch { /* sem resposta agora: fica o último dado conhecido, coerente */ }
 }
 // ---------- atualização pelo próprio app (v0.4.8) ----------
 // Canal desligado por padrão: sem endereço configurado, nada é buscado e a
@@ -2053,6 +2137,7 @@ async function otaChamar(rota, corpo = {}) {
 }
 function otaMostrar(info) {
   otaInfo = info;
+  otaConferido = true;
   const texto = $("#cfg-ota-texto");
   const notas = $("#cfg-ota-notas");
   const btnAtualizar = $("#btn-cfg-ota-atualizar");
@@ -2060,50 +2145,77 @@ function otaMostrar(info) {
   const auto = $("#cfg-ota-automatica");
   const banner = $("#aviso-ota");
   const bannerTexto = $("#aviso-ota-texto");
+  const bannerNotas = $("#aviso-ota-notas");
+  const btnBanner = $("#btn-ota-atualizar");
   if (auto) { auto.checked = !!info.automatica; auto.disabled = false; } // marca de verdade mesmo com canal desligado: a escolha fica guardada
   if (btnVoltar) {
     btnVoltar.hidden = !info.podeVoltar;
     if (info.podeVoltar) btnVoltar.textContent = `Voltar para a v${info.versaoAnterior || "anterior"}`;
   }
+  // Tabela e texto nascem da mesma fonte fresca: nunca um diz uma versão e
+  // o outro diz outra.
+  sincronizarVersoesNaTela(info.versaoAtual, info.versaoDisco);
   const lista = (itens) => {
-    if (!notas) return;
-    notas.innerHTML = "";
-    for (const n of itens || []) {
-      const li = document.createElement("li");
-      li.textContent = n;
-      notas.appendChild(li);
+    for (const alvo of [notas, bannerNotas]) {
+      if (!alvo) continue;
+      alvo.innerHTML = "";
+      for (const n of itens || []) {
+        const li = document.createElement("li");
+        li.textContent = n;
+        alvo.appendChild(li);
+      }
+      alvo.hidden = !(itens && itens.length);
     }
-    notas.hidden = !(itens && itens.length);
   };
+  const telaAtrasada = info.versaoAtual && compararVersoesTela(info.versaoAtual, VERSAO_TELA) > 0;
+  if (telaAtrasada) agendarRecarregarTela(info.versaoAtual);
   if (!info.configurado) {
     if (texto) texto.textContent = "O canal de atualização pelo app ainda não está ligado. Por enquanto, atualização nova chega do jeito de sempre: baixar o pacote e extrair por cima da pasta do Moaric, sem encerrar — ele se reinicia sozinho e seus dados ficam intactos. Quando você aprovar o canal, ligo aqui e aí é só clicar em Atualizar.";
     if (btnAtualizar) btnAtualizar.hidden = true;
     if (banner) banner.hidden = true;
     lista(info.ultimaAtualizacao?.notas);
+    if (!telaAtrasada) {
+      mostrarSeloAtualizacao("ok", info.versaoAtual);
+      mostrarPilulaAtualizacao("ok", "✓ Tudo atualizado — v" + info.versaoAtual);
+    }
     return;
   }
   if (info.disponivel) {
     if (texto) texto.textContent = `Atualização disponível: v${info.disponivel.versao} (${info.disponivel.tamanhoKb} KB). Nada muda até você clicar em Atualizar agora.`;
     if (btnAtualizar) { btnAtualizar.hidden = false; btnAtualizar.textContent = `Atualizar para a v${info.disponivel.versao}`; }
     lista(info.disponivel.notas);
+    // Notificação visual: selo no menu fica mesmo se ele tocar em Depois;
+    // o cartão com as novidades aparece no topo sem bloquear o uso.
+    mostrarSeloAtualizacao("nova", info.disponivel.versao);
+    mostrarPilulaAtualizacao("nova", "⬆ Atualização disponível: v" + info.disponivel.versao);
     if (banner && bannerTexto && !sessionStorage.getItem("ota-depois-" + info.disponivel.versao)) {
-      bannerTexto.textContent = `Atualização disponível: Moaric v${info.disponivel.versao}.`;
+      bannerTexto.textContent = `Atualização disponível: Moaric v${info.disponivel.versao}. O que muda:`;
+      if (btnBanner) btnBanner.textContent = `Atualizar para a v${info.disponivel.versao}`;
       banner.hidden = false;
     }
+  } else if (info.erro) {
+    if (texto) texto.textContent = info.erro;
+    if (btnAtualizar) btnAtualizar.hidden = true;
+    if (banner) banner.hidden = true;
+    lista(info.ultimaAtualizacao?.notas);
+    mostrarSeloAtualizacao("neutro");
+    mostrarPilulaAtualizacao("erro", "⚠ Não consegui conferir atualização agora — v" + info.versaoAtual + " rodando.");
   } else {
-    if (texto) texto.textContent = info.erro
-      ? info.erro
+    if (texto) texto.textContent = telaAtrasada
+      ? `O Moaric já atualizou para a v${info.versaoAtual}, a mais nova do canal. Recarregando a tela para acompanhar…`
       : `Tudo atualizado: você está na v${info.versaoAtual}, a mais nova do canal.`;
     if (btnAtualizar) btnAtualizar.hidden = true;
     if (banner) banner.hidden = true;
     lista(info.ultimaAtualizacao?.notas);
-    if (info.ultimaAtualizacao && texto && !info.erro) {
+    if (info.ultimaAtualizacao && texto) {
       texto.textContent += " O que mudou nesta versão:";
     }
+    mostrarSeloAtualizacao("ok", info.versaoAtual);
+    mostrarPilulaAtualizacao("ok", "✓ Tudo atualizado — v" + info.versaoAtual);
   }
 }
 async function cfgConferirAtualizacoes() {
-  preencherConfiguracoes();
+  await preencherConfiguracoes();
   const status = $("#cfg-ota-status");
   try {
     const info = estado.configuracoes?.atualizacao;
@@ -2168,8 +2280,11 @@ document.querySelector("#cfg-ota-automatica")?.addEventListener("change", async 
     if (status) status.textContent = erro.message;
   }
 });
-// Na abertura: se o canal estiver ligado, confere e mostra o aviso discreto.
-(async () => {
+// Na abertura e de tempos em tempos: confere o canal e mostra a notificação
+// visual (selo no menu + cartão), sem precisar fechar e abrir o Moaric.
+let otaUltimaConferenciaTela = 0;
+async function conferirAtualizacaoSilencioso() {
+  otaUltimaConferenciaTela = Date.now();
   try {
     const r = await fetch("/api/atualizacao", { cache: "no-store" });
     if (!r.ok) return;
@@ -2177,7 +2292,12 @@ document.querySelector("#cfg-ota-automatica")?.addEventListener("change", async 
     if (!info.configurado) { otaMostrar(info); return; }
     otaMostrar(await otaChamar("/api/atualizacao/conferir"));
   } catch { /* canal fora do ar não trava a tela */ }
-})();
+}
+conferirAtualizacaoSilencioso();
+setInterval(conferirAtualizacaoSilencioso, 30 * 60 * 1000);
+window.addEventListener("focus", () => {
+  if (Date.now() - otaUltimaConferenciaTela > 5 * 60 * 1000) conferirAtualizacaoSilencioso();
+});
 
 (() => {
   cfgMontarPaletas();

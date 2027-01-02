@@ -1045,3 +1045,24 @@ html[data-tema-resolvido="light"][data-paleta="grafite-areia"]{--fundo:#f9fafb;-
   .ouvindo .mic-ondas i,.chat-icone.ouvindo,.composer-btn.ouvindo{animation:none}
   .btn-anexar{transition:none}
 }
+
+/* v0.4.15 — notificação visual de atualização (padrão Bola no Chão):
+   selo no menu quando há versão nova, cartão com novidades no topo e
+   selo verde + pílula "tudo atualizado" quando está em dia. */
+.badge-atualizacao{background:#f97316;color:#fff;min-width:18px;text-align:center}
+.badge-atualizacao[hidden],.selo-atualizado[hidden]{display:none!important}
+.selo-atualizado{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;
+  border-radius:50%;background:var(--verde-fundo);color:var(--verde-texto);
+  font-size:.72rem;font-weight:900;margin-left:4px;flex:none}
+.cfg-nav-item{display:flex;align-items:center;gap:6px}
+.aviso-ota-cartao{align-items:flex-start}
+.aviso-ota-corpo{flex:1;min-width:min(320px,100%)}
+.aviso-ota-notas{margin:6px 0 0;padding-left:20px;line-height:1.5}
+.aviso-ota-acoes{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cfg-pilula-atualizacao{display:inline-flex;align-items:center;gap:8px;margin:0 0 14px;
+  padding:8px 16px;border-radius:999px;font-weight:750;font-size:.92rem;
+  background:var(--superficie-2);border:1px solid var(--borda);color:var(--muted)}
+.cfg-pilula-atualizacao.ok{background:var(--verde-fundo);border-color:var(--verde);color:var(--verde-texto)}
+.cfg-pilula-atualizacao.nova{background:color-mix(in srgb,#f97316 18%,transparent);
+  border-color:#f97316;color:var(--texto)}
+.cfg-pilula-atualizacao.erro{background:var(--aprovacao-fundo);border-color:var(--aprovacao-borda);color:var(--texto)}

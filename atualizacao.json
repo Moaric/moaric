@@ -1,10 +1,10 @@
 {
-  "versao": "0.4.14",
+  "versao": "0.4.15",
   "notas": [
-    "Programação: protótipo agora precisa funcionar de verdade. O Moaric testa o que criou antes de entregar, corrige casca e sucesso falso, e o relatório diz o que foi testado e o que não foi.",
-    "Design dos protótipos no seu padrão: limpo e premium, menu no PC e barra no celular, temas, máscaras de dinheiro e data e cálculo real."
+    "Atualização agora avisa visualmente: selo no menu Configurações e cartão no topo com as novidades e o botão Atualizar, igual ao Bola no Chão.",
+    "Quando está tudo em dia, aparece o selo verde e o aviso “✓ Tudo atualizado” com a versão; a tela de Atualizações mostra tela, rodando e disco sempre batendo, e depois de atualizar a tela se recarrega sozinha."
   ],
-  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.14.zip",
-  "sha256": "16b6339c9ca4f1619c542202d83db3e9ea97d15736cdbe4248988521ac707de9",
-  "tamanho": 788371
+  "pacoteUrl": "https://raw.githubusercontent.com/Moaric/moaric/main/AgenteMarcio-atualizacao-v0.4.15.zip",
+  "sha256": "70ddd48e52623bdfea86e49c72bab1302299df6cc026549c17ea5c80d6c35395",
+  "tamanho": 593851
 }
